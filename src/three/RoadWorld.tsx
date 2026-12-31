@@ -5,13 +5,16 @@ import {
   getDhabaSignTexture,
   getFuelCanopyTexture,
   getNHAISignTexture,
+  getRoadBumpTexture,
+  getRoadRoughnessTexture,
   getRoadTexture,
   getSpeedSignTexture,
+  getTerrainBumpTexture,
   getTerrainTexture,
   getTollBannerTexture,
 } from '../textures/canvasTextures';
 import type { RoadSpline } from '../engine/spline';
-import type { GraphicsQuality } from '../types/game';
+import type { GraphicsQuality, TimeOfDay, WeatherType } from '../types/game';
 
 export interface WorldRefs {
   tollGates: Record<string, THREE.Group | null>;
@@ -22,6 +25,8 @@ interface RoadWorldProps {
   spline: RoadSpline;
   quality: GraphicsQuality;
   nightMode: boolean;
+  weather?: WeatherType;
+  timeOfDay?: TimeOfDay;
   worldRefs: React.MutableRefObject<WorldRefs>;
 }
 
@@ -92,15 +97,61 @@ function buildRibbonGeometry(
   return geo;
 }
 
-export const RoadWorld: React.FC<RoadWorldProps> = ({ spline, quality, nightMode, worldRefs }) => {
+export const RoadWorld: React.FC<RoadWorldProps> = ({
+  spline,
+  quality,
+  nightMode,
+  weather = 'clear',
+  timeOfDay = 'afternoon',
+  worldRefs,
+}) => {
   const { route } = spline;
+  const isWet = weather === 'rain';
   const roadTex = useMemo(() => getRoadTexture(route), [route]);
+  const roadBumpTex = useMemo(() => getRoadBumpTexture(route), [route]);
+  const roadRoughTex = useMemo(() => getRoadRoughnessTexture(route), [route]);
   const terrainTex = useMemo(() => getTerrainTexture(route), [route]);
+  const terrainBumpTex = useMemo(() => getTerrainBumpTexture(route), [route]);
 
   const half = spline.totalHalfWidth;
 
+  // Precompute signal materials outside JSX render and dispose cleanly on route change/unmount
+  const signalMatsMap = useMemo(() => {
+    const map: Record<string, { red: THREE.MeshStandardMaterial; yellow: THREE.MeshStandardMaterial; green: THREE.MeshStandardMaterial }> = {};
+    for (const lm of route.landmarks) {
+      if (lm.type === 'signal') {
+        map[lm.id] = {
+          red: new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.1 }),
+          yellow: new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#facc15', emissiveIntensity: 0.1 }),
+          green: new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#22c55e', emissiveIntensity: 2.5 }),
+        };
+      }
+    }
+    return map;
+  }, [route.landmarks]);
+
+  useEffect(() => {
+    worldRefs.current.signalMats = signalMatsMap;
+    return () => {
+      Object.values(signalMatsMap).forEach((m) => {
+        m.red.dispose();
+        m.yellow.dispose();
+        m.green.dispose();
+      });
+    };
+  }, [signalMatsMap, worldRefs]);
+
   // Road surface ribbon & surrounding terrain skirts
-  const { roadGeo, leftSkirtGeo, rightSkirtGeo, medianGeo, leftGuardGeo, rightGuardGeo } = useMemo(() => {
+  const {
+    roadGeo,
+    leftSkirtGeo,
+    rightSkirtGeo,
+    medianGeo,
+    medianSideLGeo,
+    medianSideRGeo,
+    leftGuardGeo,
+    rightGuardGeo,
+  } = useMemo(() => {
     const rGeo = buildRibbonGeometry(spline, -half, half, 0, 0, 18, 1);
 
     const cliffH = route.cliffMode ? (route.snowCaps ? 34 : 18) : 3.2;
@@ -123,23 +174,48 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({ spline, quality, nightMode
       2
     );
 
+    const medW = route.medianHalfWidthM * 0.72;
     const medGeo =
       route.medianHalfWidthM > 0.2
-        ? buildRibbonGeometry(spline, -route.medianHalfWidthM * 0.72, route.medianHalfWidthM * 0.72, 0.28, 0.28, 12, 2)
+        ? buildRibbonGeometry(spline, -medW, medW, 0.34, 0.34, 12, 2)
+        : null;
+    const medSideL =
+      route.medianHalfWidthM > 0.2
+        ? buildRibbonGeometry(spline, -medW - 0.04, -medW, 0.0, 0.34, 12, 2)
+        : null;
+    const medSideR =
+      route.medianHalfWidthM > 0.2
+        ? buildRibbonGeometry(spline, medW, medW + 0.04, 0.34, 0.0, 12, 2)
         : null;
 
-    const lGuard = buildRibbonGeometry(spline, -half - 0.25, -half + 0.15, 0.85, 0.85, 8, 2);
-    const rGuard = buildRibbonGeometry(spline, half - 0.15, half + 0.25, 0.85, 0.85, 8, 2);
+    // Vertical W-beam guardrail faces for crisp profile from chase & cabin cameras
+    const lGuard = buildRibbonGeometry(spline, -half - 0.12, -half - 0.04, 0.56, 0.92, 8, 2);
+    const rGuard = buildRibbonGeometry(spline, half + 0.04, half + 0.12, 0.92, 0.56, 8, 2);
 
     return {
       roadGeo: rGeo,
       leftSkirtGeo: lSkirt,
       rightSkirtGeo: rSkirt,
       medianGeo: medGeo,
+      medianSideLGeo: medSideL,
+      medianSideRGeo: medSideR,
       leftGuardGeo: lGuard,
       rightGuardGeo: rGuard,
     };
   }, [spline, half, route.cliffMode, route.snowCaps, route.medianHalfWidthM]);
+
+  useEffect(() => {
+    return () => {
+      roadGeo.dispose();
+      leftSkirtGeo.dispose();
+      rightSkirtGeo.dispose();
+      medianGeo?.dispose();
+      medianSideLGeo?.dispose();
+      medianSideRGeo?.dispose();
+      leftGuardGeo.dispose();
+      rightGuardGeo.dispose();
+    };
+  }, [roadGeo, leftSkirtGeo, rightSkirtGeo, medianGeo, medianSideLGeo, medianSideRGeo, leftGuardGeo, rightGuardGeo]);
 
   // Precompute InstancedMesh transforms (trees, poles, km stones, boulders)
   const treeTrunksRef = useRef<THREE.InstancedMesh>(null);
@@ -360,32 +436,64 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({ spline, quality, nightMode
         <meshStandardMaterial color={route.terrainColor} roughness={1} />
       </mesh>
 
-      {/* Main spline highway asphalt */}
+      {/* Main spline highway asphalt with PBR bump + roughness & monsoon wet sheen */}
       <mesh geometry={roadGeo} receiveShadow>
-        <meshStandardMaterial map={roadTex} roughness={0.88} metalness={0.04} />
+        <meshStandardMaterial
+          map={roadTex}
+          bumpMap={roadBumpTex}
+          bumpScale={isWet ? 0.04 : 0.08}
+          roughnessMap={roadRoughTex}
+          roughness={isWet ? (timeOfDay === 'night' ? 0.34 : 0.44) : 0.92}
+          metalness={isWet ? (timeOfDay === 'night' ? 0.32 : 0.24) : 0.04}
+          color={isWet ? '#cbd5e1' : '#ffffff'}
+        />
       </mesh>
 
-      {/* Terrain skirt ribbons */}
+      {/* Terrain skirt ribbons with soil/rock bump */}
       <mesh geometry={leftSkirtGeo} receiveShadow>
-        <meshStandardMaterial map={terrainTex} roughness={0.98} side={THREE.DoubleSide} />
+        <meshStandardMaterial
+          map={terrainTex}
+          bumpMap={terrainBumpTex}
+          bumpScale={0.18}
+          roughness={isWet ? 0.86 : 0.98}
+          side={THREE.DoubleSide}
+        />
       </mesh>
       <mesh geometry={rightSkirtGeo} receiveShadow>
-        <meshStandardMaterial map={terrainTex} roughness={0.98} side={THREE.DoubleSide} />
+        <meshStandardMaterial
+          map={terrainTex}
+          bumpMap={terrainBumpTex}
+          bumpScale={0.18}
+          roughness={isWet ? 0.86 : 0.98}
+          side={THREE.DoubleSide}
+        />
       </mesh>
 
-      {/* Raised central concrete median */}
+      {/* Raised central concrete median with vertical kerb side walls */}
       {medianGeo && (
-        <mesh geometry={medianGeo} receiveShadow castShadow>
-          <meshStandardMaterial color="#64748b" roughness={0.85} />
-        </mesh>
+        <>
+          <mesh geometry={medianGeo} receiveShadow castShadow>
+            <meshStandardMaterial color="#64748b" roughness={isWet ? 0.62 : 0.85} />
+          </mesh>
+          {medianSideLGeo && (
+            <mesh geometry={medianSideLGeo} receiveShadow>
+              <meshStandardMaterial color="#475569" roughness={0.9} side={THREE.DoubleSide} />
+            </mesh>
+          )}
+          {medianSideRGeo && (
+            <mesh geometry={medianSideRGeo} receiveShadow>
+              <meshStandardMaterial color="#475569" roughness={0.9} side={THREE.DoubleSide} />
+            </mesh>
+          )}
+        </>
       )}
 
       {/* Metallic W-beam guardrails along road edges */}
       <mesh geometry={leftGuardGeo}>
-        <meshStandardMaterial color="#cbd5e1" roughness={0.45} metalness={0.6} side={THREE.DoubleSide} />
+        <meshStandardMaterial color="#cbd5e1" roughness={0.45} metalness={0.62} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={rightGuardGeo}>
-        <meshStandardMaterial color="#cbd5e1" roughness={0.45} metalness={0.6} side={THREE.DoubleSide} />
+        <meshStandardMaterial color="#cbd5e1" roughness={0.45} metalness={0.62} side={THREE.DoubleSide} />
       </mesh>
 
       {/* InstancedMesh roadside trees */}
@@ -558,20 +666,27 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({ spline, quality, nightMode
                 <planeGeometry args={[half * 2 + 3.6, 1.45]} />
                 <meshStandardMaterial map={tollTex} roughness={0.4} emissive="#0f2942" emissiveIntensity={nightMode ? 0.55 : 0.1} />
               </mesh>
-              {/* Side structural pillars */}
-              {[-half - 1.5, 0, half + 1.5].map((px, i) => (
+              {/* Side structural pillars (omit center pillar on undivided 2-lane roads like Manali-Leh!) */}
+              {(route.medianHalfWidthM > 0.2 ? [-half - 1.5, 0, half + 1.5] : [-half - 1.5, half + 1.5]).map((px, i) => (
                 <mesh key={i} position={[px, 3.0, 0]} castShadow>
                   <boxGeometry args={[1.35, 6.0, 3.2]} />
                   <meshStandardMaterial color="#f59e0b" roughness={0.5} />
                 </mesh>
               ))}
-              {/* Toll lane booths */}
-              {spline.forwardLaneOffsets.map((laneLat, idx) => (
-                <mesh key={`b_${idx}`} position={[laneLat + route.laneWidthM * 0.48, 1.6, 0.5]}>
+              {/* Toll lane booths (placed on outer left shoulder for undivided 2-lane roads) */}
+              {route.lanesPerSide > 1 ? (
+                spline.forwardLaneOffsets.map((laneLat, idx) => (
+                  <mesh key={`b_${idx}`} position={[laneLat + route.laneWidthM * 0.48, 1.6, 0.5]}>
+                    <boxGeometry args={[0.9, 3.2, 2.8]} />
+                    <meshStandardMaterial color="#e2e8f0" roughness={0.5} />
+                  </mesh>
+                ))
+              ) : (
+                <mesh position={[-half - 0.35, 1.6, 0.5]}>
                   <boxGeometry args={[0.9, 3.2, 2.8]} />
                   <meshStandardMaterial color="#e2e8f0" roughness={0.5} />
                 </mesh>
-              ))}
+              )}
               {/* Animated FASTag Boom Barrier spanning left carriageway! */}
               <group
                 position={[-half - 0.5, 1.15, 1.8]}
@@ -650,11 +765,17 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({ spline, quality, nightMode
                 <boxGeometry args={[12.5, 0.65, 18]} />
                 <meshStandardMaterial color="#b45309" roughness={0.8} />
               </mesh>
-              {/* Roadside signboard */}
+              {/* Roadside signboard with sturdy steel support posts */}
               <mesh position={[-half - 2.6, 3.8, 0]} rotation={[0, Math.PI / 2, 0]}>
                 <planeGeometry args={[9.0, 2.8]} />
                 <meshStandardMaterial map={dhabaTex} emissive="#7c2d12" emissiveIntensity={nightMode ? 0.45 : 0.1} />
               </mesh>
+              {[-3.4, 3.4].map((pz) => (
+                <mesh key={`dp_${pz}`} position={[-half - 2.75, 1.9, pz]} castShadow>
+                  <cylinderGeometry args={[0.14, 0.16, 3.8, 6]} />
+                  <meshStandardMaterial color="#475569" roughness={0.6} metalness={0.5} />
+                </mesh>
+              ))}
               {/* Warm glowing fairy bulbs */}
               {[-6, -3, 0, 3, 6].map((bz) => (
                 <mesh key={bz} position={[-half - 3.6, 4.5, bz]}>
@@ -691,14 +812,8 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({ spline, quality, nightMode
         }
 
         if (lm.type === 'signal') {
-          if (!worldRefs.current.signalMats[lm.id]) {
-            worldRefs.current.signalMats[lm.id] = {
-              red: new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.1 }),
-              yellow: new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#facc15', emissiveIntensity: 0.1 }),
-              green: new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#22c55e', emissiveIntensity: 2.5 }),
-            };
-          }
-          const mats = worldRefs.current.signalMats[lm.id];
+          const mats = signalMatsMap[lm.id];
+          if (!mats) return null;
           return (
             <group key={lm.id} position={[f.position.x, f.position.y, f.position.z]} rotation={[0, f.heading, 0]}>
               {/* White painted zebra stop line */}

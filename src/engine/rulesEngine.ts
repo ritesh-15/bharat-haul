@@ -1,4 +1,5 @@
 import type { EChallanEvent, IndicatorState } from '../types/game';
+import type { RoadHazardType } from './roadHazards';
 import type { RoadSpline } from './spline';
 import type { SignalState, TrafficCollisionEvent } from './trafficAI';
 import { normalizeAngle, type VehicleState } from './vehiclePhysics';
@@ -74,6 +75,8 @@ export interface RulesStepCallbacks {
   onTollPaid: (amount: number, label: string) => void;
   onBonus: (ev: EChallanEvent) => void;
   onCollision: (intensity: number) => void;
+  onRoadThud?: (intensity: number, type: RoadHazardType) => void;
+  onHazardWarning?: (ev: EChallanEvent) => void;
   onTripComplete: (parkingGrade: 'Perfect' | 'Good' | 'Standard') => void;
 }
 
@@ -299,6 +302,52 @@ export function stepRulesEngine(
     rules.challans.push(ev);
     cb.onCollision(Math.max(0.45, severity));
     cb.onChallan(ev);
+  }
+
+  // 6b. Road Hazards (potholes, speed breakers, rumble strips, NHAI barricades)
+  if (vehicle.hitHazardThisStep) {
+    const hz = vehicle.hitHazardThisStep;
+    const hzSpeedKmh = hz.speedMs * 3.6;
+    const intensity = Math.min(1, Math.max(0.2, hzSpeedKmh / 65));
+
+    if (hz.type === 'pothole') {
+      cb.onRoadThud?.(intensity, 'pothole');
+      if (hzSpeedKmh > 25) {
+        const sev = Math.min(1, (hzSpeedKmh - 25) / 45);
+        rules.truckIntegrity = Math.max(0, rules.truckIntegrity - (1.4 + sev * 2.8));
+        rules.cargoHealth = Math.max(0, rules.cargoHealth - (1.6 + sev * 3.4) * fragilityFactor);
+        cb.onHazardWarning?.(
+          makeEvent(`Pothole Impact at ${Math.round(hzSpeedKmh)} km/h — Slow Down!`, 'ROAD HAZARD • CARGO JOLT', 0, 'warning')
+        );
+      }
+    } else if (hz.type === 'speed_breaker') {
+      cb.onRoadThud?.(Math.min(1, intensity + 0.15), 'speed_breaker');
+      if (hzSpeedKmh > 32) {
+        const sev = Math.min(1, (hzSpeedKmh - 32) / 45);
+        rules.truckIntegrity = Math.max(0, rules.truckIntegrity - (1.8 + sev * 3.2));
+        rules.cargoHealth = Math.max(0, rules.cargoHealth - (2.2 + sev * 4.2) * fragilityFactor);
+        cb.onHazardWarning?.(
+          makeEvent(`Speed Breaker Hit at ${Math.round(hzSpeedKmh)} km/h!`, 'ROAD HAZARD • SUSPENSION', 0, 'warning')
+        );
+      }
+    } else if (hz.type === 'rumble_strip') {
+      cb.onRoadThud?.(0.22 * intensity, 'rumble_strip');
+    } else if (hz.type === 'roadwork') {
+      const fineAmt = 500;
+      const sev = Math.min(1, hzSpeedKmh / 50);
+      rules.truckIntegrity = Math.max(0, rules.truckIntegrity - (4.5 + sev * 6.5));
+      rules.cargoHealth = Math.max(0, rules.cargoHealth - (4.0 + sev * 5.8) * fragilityFactor);
+      rules.finesTotal += fineAmt;
+      const ev = makeEvent(
+        'Hit NHAI Roadwork Barricade — Merge Lanes Safely!',
+        'E-CHALLAN • WORKZONE FINE',
+        fineAmt,
+        'fine'
+      );
+      rules.challans.push(ev);
+      cb.onCollision(0.75);
+      cb.onChallan(ev);
+    }
   }
 
   // 7. Fuel Pump Rest Bay proximity

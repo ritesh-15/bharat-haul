@@ -145,11 +145,13 @@ export interface EChallanEvent {
   severity: 'fine' | 'warning' | 'bonus';
 }
 
+export type TrafficVehicleType = 'auto' | 'car' | 'bus' | 'truck' | 'bike' | 'cow';
+
 export interface MirrorBlip {
   side: 'left' | 'right';
   relDistM: number; // behind distance (positive = behind)
   latDiffM: number;
-  type: 'auto' | 'car' | 'bus' | 'truck';
+  type: TrafficVehicleType;
   color: string;
 }
 
@@ -159,7 +161,7 @@ export interface MiniMapState {
   truckHeading: number;
   progressS: number;
   totalLength: number;
-  traffic: Array<{ x: number; z: number; heading: number; oncoming: boolean; type: 'auto' | 'car' | 'bus' | 'truck' }>;
+  traffic: Array<{ x: number; z: number; heading: number; oncoming: boolean; type: TrafficVehicleType }>;
 }
 
 export interface HudTelemetry {

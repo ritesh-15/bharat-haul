@@ -1,7 +1,12 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { LED_OPTIONS, TRUCK_SPECS } from '../data/trucks';
-import { getLicensePlateTexture, getRearSloganTexture } from '../textures/canvasTextures';
+import {
+  getContactShadowTexture,
+  getHeadlightPoolTexture,
+  getLicensePlateTexture,
+  getRearSloganTexture,
+} from '../textures/canvasTextures';
 import type { CargoCategory, FreightContract, HeadlightMode, IndicatorState, TruckCustomization, TruckId } from '../types/game';
 
 export interface TruckVisualRefs {
@@ -27,6 +32,8 @@ interface TruckModelProps {
   headlights?: HeadlightMode;
   indicator?: IndicatorState;
   showInteriorDetails?: boolean;
+  showGroundEffects?: boolean;
+  lowVisibility?: boolean;
   visualRefs?: React.MutableRefObject<TruckVisualRefs>;
   castShadow?: boolean;
 }
@@ -149,11 +156,15 @@ export const TruckModel: React.FC<TruckModelProps> = ({
   cargoVisual = 'oranges',
   headlights = 0,
   showInteriorDetails = false,
+  showGroundEffects = false,
+  lowVisibility = false,
   visualRefs,
 }) => {
   const spec = TRUCK_SPECS[truckId];
   const sloganTex = useMemo(() => getRearSloganTexture(customization.slogan), [customization.slogan]);
   const plateTex = useMemo(() => getLicensePlateTexture(spec.plateNumber), [spec.plateNumber]);
+  const contactShadowTex = useMemo(() => getContactShadowTexture(), []);
+  const headlightPoolTex = useMemo(() => getHeadlightPoolTexture(), []);
   const ledSpec = LED_OPTIONS.find((l) => l.id === customization.ledColor) ?? LED_OPTIONS[0];
   const hasLed = customization.ledColor !== 'none';
 
@@ -167,6 +178,25 @@ export const TruckModel: React.FC<TruckModelProps> = ({
     }),
     []
   );
+
+  // Target object for the non-shadow headlight SpotLight so beams rotate with the truck
+  const spotTarget = useMemo(() => new THREE.Object3D(), []);
+  const spotLightRef = React.useRef<THREE.SpotLight | null>(null);
+
+  useEffect(() => {
+    return () => {
+      blinkMats.left.dispose();
+      blinkMats.right.dispose();
+      blinkMats.brake.dispose();
+      blinkMats.reverse.dispose();
+    };
+  }, [blinkMats]);
+
+  useEffect(() => {
+    if (spotLightRef.current) {
+      spotLightRef.current.target = spotTarget;
+    }
+  }, [spotTarget, showGroundEffects, lowVisibility, headlights]);
 
   // Sync material refs once
   if (visualRefs) {
@@ -191,6 +221,10 @@ export const TruckModel: React.FC<TruckModelProps> = ({
   const rearZ1 = isMini ? 1.3 : isClassic ? 2.15 : isHeavy ? 1.9 : 1.75;
   const rearZ2 = isHeavy ? 3.25 : 2.95;
   const axleHalf = spec.widthM * 0.48;
+  const headlightZ = isMini ? -1.92 : isClassic ? -3.62 : isHeavy ? -4.36 : -3.28;
+  const beamLen = headlights === 2 ? 22 : 13;
+  const poolLen = headlights === 2 ? 28 : 17;
+  const poolW = headlights === 2 ? 12.5 : 8.5;
 
   const setWheelRef = (idx: number) => (el: THREE.Object3D | null) => {
     if (visualRefs) visualRefs.current.wheels![idx] = el;
@@ -201,24 +235,94 @@ export const TruckModel: React.FC<TruckModelProps> = ({
 
   return (
     <group>
-      {/* Headlight glow cones (shown at low/high beam) */}
+      {/* Grounded contact shadow under tractor / chassis (only in driving scene; Garage uses ContactShadows!) */}
+      {showGroundEffects && (
+        <mesh
+          position={[0, 0.03, isPrima ? 0.25 : 0.1]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          renderOrder={1}
+        >
+          <planeGeometry args={[spec.widthM * 1.45, (isPrima ? 6.8 : spec.lengthM) * 1.18]} />
+          <meshBasicMaterial
+            map={contactShadowTex}
+            transparent
+            opacity={0.78}
+            depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-1}
+          />
+        </mesh>
+      )}
+
+      {/* Twin-fan additive headlight road pool decal */}
+      {showGroundEffects && headlights > 0 && (
+        <mesh
+          position={[0, 0.048, headlightZ - poolLen * 0.5]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          renderOrder={2}
+        >
+          <planeGeometry args={[poolW, poolLen]} />
+          <meshBasicMaterial
+            map={headlightPoolTex}
+            transparent
+            opacity={headlights === 2 ? (lowVisibility ? 0.85 : 0.35) : lowVisibility ? 0.58 : 0.22}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
+
+      {/* Single non-shadow SpotLight to illuminate hazards, cows & roadwork during night/rain/fog */}
+      {showGroundEffects && lowVisibility && headlights > 0 && (
+        <>
+          <primitive object={spotTarget} position={[0, 0.2, headlightZ - (headlights === 2 ? 32 : 18)]} />
+          <spotLight
+            ref={(el) => {
+              spotLightRef.current = el;
+              if (visualRefs) visualRefs.current.spotLight = el;
+            }}
+            position={[0, 1.05, headlightZ - 0.1]}
+            angle={headlights === 2 ? 0.58 : 0.44}
+            penumbra={0.68}
+            distance={headlights === 2 ? 68 : 42}
+            decay={1.4}
+            intensity={headlights === 2 ? 18 : 11}
+            color="#fff3c4"
+            castShadow={false}
+          />
+        </>
+      )}
+
+      {/* Subtle mid-air headlight haze cones anchored precisely at the nose lenses */}
       <mesh
         ref={(el) => { if (visualRefs) visualRefs.current.headlightConeL = el; }}
-        position={[-spec.widthM * 0.32, 0.72, -spec.lengthM * 0.34 - 8]}
+        position={[-spec.widthM * 0.34, 0.82, headlightZ - beamLen * 0.5]}
         rotation={[Math.PI / 2, 0, 0]}
         visible={headlights > 0}
       >
-        <coneGeometry args={[headlights === 2 ? 4.4 : 2.8, headlights === 2 ? 22 : 13, 14, 1, true]} />
-        <meshBasicMaterial color="#fef08a" transparent opacity={headlights === 2 ? 0.14 : 0.08} depthWrite={false} side={THREE.DoubleSide} />
+        <coneGeometry args={[headlights === 2 ? 3.8 : 2.3, beamLen, 14, 1, true]} />
+        <meshBasicMaterial
+          color="#fef08a"
+          transparent
+          opacity={headlights === 2 ? (lowVisibility ? 0.08 : 0.04) : lowVisibility ? 0.045 : 0.025}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
       </mesh>
       <mesh
         ref={(el) => { if (visualRefs) visualRefs.current.headlightConeR = el; }}
-        position={[spec.widthM * 0.32, 0.72, -spec.lengthM * 0.34 - 8]}
+        position={[spec.widthM * 0.34, 0.82, headlightZ - beamLen * 0.5]}
         rotation={[Math.PI / 2, 0, 0]}
         visible={headlights > 0}
       >
-        <coneGeometry args={[headlights === 2 ? 4.4 : 2.8, headlights === 2 ? 22 : 13, 14, 1, true]} />
-        <meshBasicMaterial color="#fef08a" transparent opacity={headlights === 2 ? 0.14 : 0.08} depthWrite={false} side={THREE.DoubleSide} />
+        <coneGeometry args={[headlights === 2 ? 3.8 : 2.3, beamLen, 14, 1, true]} />
+        <meshBasicMaterial
+          color="#fef08a"
+          transparent
+          opacity={headlights === 2 ? (lowVisibility ? 0.08 : 0.04) : lowVisibility ? 0.045 : 0.025}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
       </mesh>
 
       {/* Chassis frame */}
@@ -349,17 +453,17 @@ export const TruckModel: React.FC<TruckModelProps> = ({
               <boxGeometry args={[2.4, 2.08, 4.75]} />
               <meshStandardMaterial color="#92400e" roughness={0.82} />
             </mesh>
-            {/* Side ornamental paint stripes */}
+            {/* Side ornamental paint stripes (trimmed to avoid Z-fighting with rear slogan board) */}
             <mesh position={[0, 1.55, 1.38]}>
-              <boxGeometry args={[2.44, 0.34, 4.78]} />
+              <boxGeometry args={[2.44, 0.34, 4.74]} />
               <meshStandardMaterial color={accent} roughness={0.45} />
             </mesh>
             <mesh position={[0, 2.45, 1.38]}>
-              <boxGeometry args={[2.44, 0.24, 4.78]} />
+              <boxGeometry args={[2.44, 0.24, 4.74]} />
               <meshStandardMaterial color="#15803d" roughness={0.45} />
             </mesh>
             {/* Rear iconic HORN OK PLEASE board */}
-            <mesh position={[0, 1.98, 3.77]}>
+            <mesh position={[0, 1.98, 3.79]}>
               <planeGeometry args={[2.3, 1.18]} />
               <meshStandardMaterial map={sloganTex} roughness={0.5} />
             </mesh>
@@ -724,6 +828,20 @@ export const TruckModel: React.FC<TruckModelProps> = ({
             if (visualRefs) visualRefs.current.trailer = el;
           }}
         >
+          {/* Grounded trailer contact shadow rotating with articulated hitch */}
+          {showGroundEffects && (
+            <mesh position={[0, 0.03, 3.8]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+              <planeGeometry args={[3.7, 9.2]} />
+              <meshBasicMaterial
+                map={contactShadowTex}
+                transparent
+                opacity={0.78}
+                depthWrite={false}
+                polygonOffset
+                polygonOffsetFactor={-1}
+              />
+            </mesh>
+          )}
           {/* Trailer deck & chassis extending backward (+Z) */}
           <mesh position={[0, 1.1, 3.6]} castShadow>
             <boxGeometry args={[2.55, 0.28, 7.6]} />
@@ -806,13 +924,13 @@ export const TruckModel: React.FC<TruckModelProps> = ({
             <planeGeometry args={[0.72, 0.18]} />
             <meshStandardMaterial map={plateTex} roughness={0.45} />
           </mesh>
-          {/* Trailer tandem rear axles */}
+          {/* Trailer tandem rear axles (registered so wheels spin cleanly in useFrame!) */}
           {[5.1, 6.25].map((tz, ti) => (
             <React.Fragment key={ti}>
-              <group position={[-1.22, wheelR, tz]}>
+              <group ref={setWheelRef(6 + ti * 2)} position={[-1.22, wheelR, tz]}>
                 <WheelMesh radius={wheelR} width={0.42} />
               </group>
-              <group position={[1.22, wheelR, tz]}>
+              <group ref={setWheelRef(7 + ti * 2)} position={[1.22, wheelR, tz]}>
                 <WheelMesh radius={wheelR} width={0.42} />
               </group>
             </React.Fragment>

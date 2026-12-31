@@ -106,13 +106,27 @@ const MiniMapCanvas: React.FC = () => {
     ctx.arc(bx, by, 5.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Traffic blips
+    // Traffic blips (bike cyan, cow pale cream, oncoming coral red, same-dir slate white)
     for (const t of miniMap.traffic) {
       const [tx, ty] = toScreen(t.x, t.z);
       if (tx < 0 || tx > w || ty < 0 || ty > h) continue;
-      ctx.fillStyle = t.oncoming ? '#f87171' : '#e2e8f0';
+      if (t.type === 'bike') {
+        ctx.fillStyle = '#38bdf8';
+      } else if (t.type === 'cow') {
+        ctx.fillStyle = '#fde68a';
+      } else {
+        ctx.fillStyle = t.oncoming ? '#f87171' : '#e2e8f0';
+      }
+      const radius =
+        t.type === 'bus' || t.type === 'truck'
+          ? 2.8
+          : t.type === 'cow'
+          ? 2.6
+          : t.type === 'bike'
+          ? 1.7
+          : 2.0;
       ctx.beginPath();
-      ctx.arc(tx, ty, t.type === 'bus' || t.type === 'truck' ? 2.6 : 1.9, 0, Math.PI * 2);
+      ctx.arc(tx, ty, radius, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -346,7 +360,7 @@ export const HUD: React.FC = () => {
           {hud.nearParkingBay && (
             <div className="hud-panel rounded-xl px-4 py-2 w-full max-w-xs border border-emerald-400/60">
               <div className="text-[11px] font-bold text-emerald-300 text-center uppercase tracking-wide mb-1">
-                {hud.parkingAligned ? 'Hold Brake to Complete Unloading…' : 'Align Inside Green Parking Bay'}
+                {hud.parkingAligned ? 'Stop & Hold [Space] Handbrake' : 'Align Inside Green Parking Bay'}
               </div>
               <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
                 <div
@@ -389,7 +403,10 @@ export const HUD: React.FC = () => {
           <button
             type="button"
             title="Cycle Camera (C)"
-            onClick={() => { liveInputState.requestCameraCycle = true; }}
+            onClick={() => {
+              if (liveInputState.onCameraCycle) liveInputState.onCameraCycle();
+              else liveInputState.requestCameraCycle = true;
+            }}
             className="hud-panel hover:border-amber-400/70 rounded-xl px-2.5 py-2 flex items-center gap-1.5 text-xs font-semibold transition-colors"
           >
             <Camera className="w-4 h-4 text-amber-400" />
@@ -398,7 +415,10 @@ export const HUD: React.FC = () => {
           <button
             type="button"
             title="Toggle Lights (L)"
-            onClick={() => { liveInputState.requestToggleLights = true; }}
+            onClick={() => {
+              if (liveInputState.onToggleLights) liveInputState.onToggleLights();
+              else liveInputState.requestToggleLights = true;
+            }}
             className={`hud-panel rounded-xl p-2 transition-colors ${hud.headlights > 0 ? 'border-amber-400 text-amber-300' : 'text-slate-300'}`}
           >
             <Lightbulb className="w-4 h-4" />
@@ -406,7 +426,10 @@ export const HUD: React.FC = () => {
           <button
             type="button"
             title="Toggle Wipers (V)"
-            onClick={() => { liveInputState.requestToggleWipers = true; }}
+            onClick={() => {
+              if (liveInputState.onToggleWipers) liveInputState.onToggleWipers();
+              else liveInputState.requestToggleWipers = true;
+            }}
             className={`hud-panel rounded-xl p-2 transition-colors ${hud.wipersOn ? 'border-sky-400 text-sky-300' : 'text-slate-300'}`}
           >
             {weather === 'rain' ? <CloudRain className="w-4 h-4" /> : <Wind className="w-4 h-4" />}
@@ -417,6 +440,7 @@ export const HUD: React.FC = () => {
             onPointerDown={() => { liveInputState.mobile.horn = true; }}
             onPointerUp={() => { liveInputState.mobile.horn = false; }}
             onPointerLeave={() => { liveInputState.mobile.horn = false; }}
+            onPointerCancel={() => { liveInputState.mobile.horn = false; }}
             className="hud-panel hover:border-amber-400/70 rounded-xl p-2 text-amber-300 transition-colors"
           >
             <Megaphone className="w-4 h-4" />
@@ -475,7 +499,7 @@ export const HUD: React.FC = () => {
                 fill="none"
                 stroke={overspeeding ? '#ef4444' : '#f59e0b'}
                 strokeWidth="3.5"
-                strokeDasharray={`${Math.min(1, hud.speedKmh / 110) * 195} 260`}
+                strokeDasharray={`${Math.min(1, hud.speedKmh / 110) * 181.5} 260`}
                 strokeLinecap="round"
                 transform="rotate(138 50 50)"
               />

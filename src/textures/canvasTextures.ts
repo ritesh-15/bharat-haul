@@ -35,6 +35,32 @@ function makeTexture(
   return tex;
 }
 
+/** Deterministic Mulberry32-style PRNG so procedural textures are reproducible. */
+function seededRand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function hashKey(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Disposes all cached procedural textures (utility for tests/teardown). */
+export function disposeTextureCache(): void {
+  for (const tex of textureCache.values()) {
+    tex.dispose();
+  }
+  textureCache.clear();
+}
+
 /**
  * Generates high-detail highway asphalt with crisp Indian LHT markings, shoulders,
  * rumble strips, subtle tarmac aggregate grain, and tire wear bands.
@@ -45,16 +71,18 @@ export function getRoadTexture(route: RouteSpec): THREE.CanvasTexture {
     512,
     512,
     (ctx, w, h) => {
+      const rand = seededRand(hashKey(`road_${route.id}`));
+
       // Base asphalt
       ctx.fillStyle = route.roadSurfaceColor;
       ctx.fillRect(0, 0, w, h);
 
       // Subtle tarmac noise
       for (let i = 0; i < 6500; i++) {
-        const x = Math.random() * w;
-        const y = Math.random() * h;
-        const shade = Math.random() > 0.5 ? 255 : 0;
-        ctx.fillStyle = `rgba(${shade},${shade},${shade},${0.03 + Math.random() * 0.04})`;
+        const x = rand() * w;
+        const y = rand() * h;
+        const shade = rand() > 0.5 ? 255 : 0;
+        ctx.fillStyle = `rgba(${shade},${shade},${shade},${0.03 + rand() * 0.04})`;
         ctx.fillRect(x, y, 2, 2);
       }
 
@@ -71,10 +99,10 @@ export function getRoadTexture(route: RouteSpec): THREE.CanvasTexture {
 
       // Subtle shoulder gravel speckle
       for (let i = 0; i < 1500; i++) {
-        const side = Math.random() > 0.5;
-        const x = side ? Math.random() * leftEdgePx : rightEdgePx + Math.random() * (w - rightEdgePx);
-        const y = Math.random() * h;
-        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,240,220,0.08)' : 'rgba(20,10,0,0.12)';
+        const side = rand() > 0.5;
+        const x = side ? rand() * leftEdgePx : rightEdgePx + rand() * (w - rightEdgePx);
+        const y = rand() * h;
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,240,220,0.08)' : 'rgba(20,10,0,0.12)';
         ctx.fillRect(x, y, 2, 2);
       }
 
@@ -138,6 +166,154 @@ export function getRoadTexture(route: RouteSpec): THREE.CanvasTexture {
   );
 }
 
+/**
+ * Linear-space asphalt bump map with tarmac aggregate, hairline cracks, and gravel shoulders.
+ */
+export function getRoadBumpTexture(route: RouteSpec): THREE.CanvasTexture {
+  return makeTexture(
+    `road_bump_${route.id}`,
+    512,
+    512,
+    (ctx, w, h) => {
+      const rand = seededRand(hashKey(`road_bump_${route.id}`));
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+
+      // Asphalt mineral aggregate
+      for (let i = 0; i < 12000; i++) {
+        const x = rand() * w;
+        const y = rand() * h;
+        const v = Math.floor(92 + rand() * 72);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x, y, rand() > 0.7 ? 2 : 1, rand() > 0.7 ? 2 : 1);
+      }
+
+      const carriageHalf = route.medianHalfWidthM + route.lanesPerSide * route.laneWidthM;
+      const totalHalf = carriageHalf + route.shoulderWidthM;
+      const xToPx = (lat: number) => ((lat + totalHalf) / (2 * totalHalf)) * w;
+      const leftEdgePx = xToPx(-carriageHalf);
+      const rightEdgePx = xToPx(carriageHalf);
+
+      // Coarser gravel bump along dusty shoulders
+      for (let i = 0; i < 3200; i++) {
+        const left = rand() > 0.5;
+        const x = left ? rand() * leftEdgePx : rightEdgePx + rand() * (w - rightEdgePx);
+        const y = rand() * h;
+        const v = Math.floor(40 + rand() * 175);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x, y, 2 + rand() * 2, 2 + rand() * 2);
+      }
+
+      // Subtle tar-sealed cracks
+      ctx.strokeStyle = 'rgba(28,28,28,0.55)';
+      ctx.lineWidth = 1.4;
+      for (let c = 0; c < 14; c++) {
+        let cx = leftEdgePx + rand() * (rightEdgePx - leftEdgePx);
+        let cy = rand() * h;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        for (let s = 0; s < 5; s++) {
+          cx += (rand() - 0.5) * 26;
+          cy += (rand() - 0.3) * 32;
+          ctx.lineTo(cx, cy);
+        }
+        ctx.stroke();
+      }
+
+      // Faint concrete expansion joint
+      ctx.fillStyle = 'rgba(42,42,42,0.35)';
+      ctx.fillRect(leftEdgePx, 255, rightEdgePx - leftEdgePx, 2);
+    },
+    { repeatX: 1, repeatY: 1, srgb: false }
+  );
+}
+
+/**
+ * Linear-space roughness map: matte shoulders, medium tarmac, darker glossy tire-wear tracks
+ * and puddle blotches that gleam convincingly during monsoon rain.
+ */
+export function getRoadRoughnessTexture(route: RouteSpec): THREE.CanvasTexture {
+  return makeTexture(
+    `road_rough_${route.id}`,
+    512,
+    512,
+    (ctx, w, h) => {
+      const rand = seededRand(hashKey(`road_rough_${route.id}`));
+
+      // Base asphalt (~0.80 roughness)
+      ctx.fillStyle = '#cccccc';
+      ctx.fillRect(0, 0, w, h);
+
+      const carriageHalf = route.medianHalfWidthM + route.lanesPerSide * route.laneWidthM;
+      const totalHalf = carriageHalf + route.shoulderWidthM;
+      const xToPx = (lat: number) => ((lat + totalHalf) / (2 * totalHalf)) * w;
+      const leftEdgePx = xToPx(-carriageHalf);
+      const rightEdgePx = xToPx(carriageHalf);
+
+      // Matte dusty shoulders (~0.96 roughness)
+      ctx.fillStyle = '#f5f5f5';
+      ctx.fillRect(0, 0, leftEdgePx, h);
+      ctx.fillRect(rightEdgePx, 0, w - rightEdgePx, h);
+
+      // Subtle tarmac roughness variation
+      for (let i = 0; i < 4000; i++) {
+        const x = leftEdgePx + rand() * (rightEdgePx - leftEdgePx);
+        const y = rand() * h;
+        const v = Math.floor(175 + rand() * 55);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x, y, 3, 3);
+      }
+
+      // Glossy darker tire-wear tracks per lane (~0.42–0.52 roughness)
+      for (let side = -1; side <= 1; side += 2) {
+        for (let lane = 0; lane < route.lanesPerSide; lane++) {
+          const centerLat = side * (route.medianHalfWidthM + (lane + 0.5) * route.laneWidthM);
+          const cx = xToPx(centerLat);
+          const g1 = ctx.createLinearGradient(cx - 22, 0, cx - 4, 0);
+          g1.addColorStop(0, 'rgba(90,90,90,0)');
+          g1.addColorStop(0.5, 'rgba(72,72,72,0.75)');
+          g1.addColorStop(1, 'rgba(90,90,90,0)');
+          ctx.fillStyle = g1;
+          ctx.fillRect(cx - 22, 0, 18, h);
+
+          const g2 = ctx.createLinearGradient(cx + 4, 0, cx + 22, 0);
+          g2.addColorStop(0, 'rgba(90,90,90,0)');
+          g2.addColorStop(0.5, 'rgba(72,72,72,0.75)');
+          g2.addColorStop(1, 'rgba(90,90,90,0)');
+          ctx.fillStyle = g2;
+          ctx.fillRect(cx + 4, 0, 18, h);
+        }
+      }
+
+      // Glossy puddle blotches (subtle dry, crisp specular reflections when rain lowers scalar roughness)
+      for (let p = 0; p < 14; p++) {
+        const px = leftEdgePx + 12 + rand() * Math.max(10, rightEdgePx - leftEdgePx - 24);
+        const py = rand() * h;
+        const rx = 14 + rand() * 34;
+        const ry = 22 + rand() * 48;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.scale(1, ry / rx);
+        const grad = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+        grad.addColorStop(0, 'rgba(32,32,32,0.85)');
+        grad.addColorStop(0.65, 'rgba(48,48,48,0.5)');
+        grad.addColorStop(1, 'rgba(48,48,48,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Slightly smoother painted lines
+      ctx.fillStyle = '#a0a0a0';
+      ctx.fillRect(leftEdgePx - 2, 0, 5, h);
+      ctx.fillRect(rightEdgePx - 3, 0, 5, h);
+    },
+    { repeatX: 1, repeatY: 1, srgb: false }
+  );
+}
+
 /** Procedural mottled ground texture matching each route biome. */
 export function getTerrainTexture(route: RouteSpec): THREE.CanvasTexture {
   const tex = makeTexture(
@@ -145,29 +321,63 @@ export function getTerrainTexture(route: RouteSpec): THREE.CanvasTexture {
     256,
     256,
     (ctx, w, h) => {
+      const rand = seededRand(hashKey(`terrain_${route.id}`));
       ctx.fillStyle = route.terrainColor;
       ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < 420; i++) {
-        const x = Math.random() * w;
-        const y = Math.random() * h;
-        const r = 4 + Math.random() * 18;
+        const x = rand() * w;
+        const y = rand() * h;
+        const r = 4 + rand() * 18;
         ctx.fillStyle = i % 2 === 0 ? route.terrainAltColor : route.terrainColor;
-        ctx.globalAlpha = 0.28 + Math.random() * 0.22;
+        ctx.globalAlpha = 0.28 + rand() * 0.22;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
       for (let i = 0; i < 1600; i++) {
-        const x = Math.random() * w;
-        const y = Math.random() * h;
-        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.09)';
+        const x = rand() * w;
+        const y = rand() * h;
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.09)';
         ctx.fillRect(x, y, 2, 2);
       }
     },
     { repeatX: 4, repeatY: 22 }
   );
   return tex;
+}
+
+/** Linear-space soil & rock bump texture for highway terrain skirts. */
+export function getTerrainBumpTexture(route: RouteSpec): THREE.CanvasTexture {
+  return makeTexture(
+    `terrain_bump_${route.id}`,
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = seededRand(hashKey(`terrain_bump_${route.id}`));
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 360; i++) {
+        const x = rand() * w;
+        const y = rand() * h;
+        const r = 5 + rand() * 20;
+        const shade = Math.floor(60 + rand() * 140);
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+        grad.addColorStop(0, `rgba(${shade},${shade},${shade},0.55)`);
+        grad.addColorStop(1, `rgba(${shade},${shade},${shade},0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < 2400; i++) {
+        const v = Math.floor(45 + rand() * 170);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(rand() * w, rand() * h, 2, 2);
+      }
+    },
+    { repeatX: 4, repeatY: 22, srgb: false }
+  );
 }
 
 /** Hand-painted Indian truck rear slogan art board. */
@@ -444,5 +654,218 @@ export function getDepotBannerTexture(title: string, isDestination: boolean): TH
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 34px "Rajdhani", sans-serif';
     ctx.fillText(title.toUpperCase(), w / 2, 90);
+  });
+}
+
+/** Weathered cracked asphalt pothole decal with muddy pooling and broken gravel lip. */
+export function getPotholeTexture(): THREE.CanvasTexture {
+  return makeTexture('hazard_pothole', 256, 256, (ctx, w, h) => {
+    const rand = seededRand(712341);
+    ctx.clearRect(0, 0, w, h);
+
+    // Build organic jagged outer polygon
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const buildPoly = (rx: number, ry: number, jitter: number) => {
+      ctx.beginPath();
+      const segs = 20;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const j = 1 + (rand() - 0.5) * jitter;
+        const px = cx + Math.cos(a) * rx * j;
+        const py = cy + Math.sin(a) * ry * j;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    };
+
+    // Crumbling light-gray exposed concrete/gravel rim
+    buildPoly(92, 74, 0.24);
+    ctx.fillStyle = 'rgba(130, 122, 110, 0.92)';
+    ctx.fill();
+
+    // Inner broken asphalt wall shadow
+    buildPoly(74, 58, 0.22);
+    const innerGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, 78);
+    innerGrad.addColorStop(0, '#0a0c10');
+    innerGrad.addColorStop(0.58, '#1e1b18');
+    innerGrad.addColorStop(1, '#4b443c');
+    ctx.fillStyle = innerGrad;
+    ctx.fill();
+
+    // Shallow murky rain-water sheen inside crater
+    ctx.fillStyle = 'rgba(42, 54, 62, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(cx - 8, cy + 4, 34, 22, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Radial hairline fracture cracks
+    ctx.strokeStyle = 'rgba(15, 15, 15, 0.78)';
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + rand() * 0.4;
+      let px = cx + Math.cos(a) * 68;
+      let py = cy + Math.sin(a) * 52;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      for (let s = 0; s < 3; s++) {
+        px += Math.cos(a + (rand() - 0.5) * 0.9) * (10 + rand() * 14);
+        py += Math.sin(a + (rand() - 0.5) * 0.9) * (10 + rand() * 12);
+        ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // Scattered loose grit pebbles around edge
+    for (let i = 0; i < 140; i++) {
+      const a = rand() * Math.PI * 2;
+      const dist = 54 + rand() * 48;
+      const px = cx + Math.cos(a) * dist;
+      const py = cy + Math.sin(a) * dist * 0.8;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(180,170,152,0.75)' : 'rgba(20,18,16,0.7)';
+      ctx.fillRect(px, py, 2 + rand() * 3, 2 + rand() * 2);
+    }
+  });
+}
+
+/** Authentic Indian highway yellow-and-black weathered speed breaker stripes. */
+export function getSpeedBreakerTexture(): THREE.CanvasTexture {
+  return makeTexture('hazard_speed_breaker', 256, 128, (ctx, w, h) => {
+    const rand = seededRand(99217);
+    ctx.fillStyle = '#202328';
+    ctx.fillRect(0, 0, w, h);
+
+    // Alternating diagonal yellow / white / dark chevron bars
+    const stripeW = 32;
+    for (let x = -h; x < w + h; x += stripeW * 2) {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + stripeW, 0);
+      ctx.lineTo(x + stripeW + h * 0.35, h);
+      ctx.lineTo(x + h * 0.35, h);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Subtle vertical crown shading so bump pops even under flat light
+    const shade = ctx.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0, 'rgba(0,0,0,0.45)');
+    shade.addColorStop(0.5, 'rgba(255,255,255,0.12)');
+    shade.addColorStop(1, 'rgba(0,0,0,0.45)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, w, h);
+
+    // Tire scuffing / paint wear
+    for (let i = 0; i < 900; i++) {
+      ctx.fillStyle = rand() > 0.35 ? 'rgba(30,30,34,0.28)' : 'rgba(255,255,255,0.1)';
+      ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 3, 2);
+    }
+  });
+}
+
+/** NHAI orange-and-white reflective chevron roadwork barricade board. */
+export function getBarricadeTexture(): THREE.CanvasTexture {
+  return makeTexture('hazard_barricade', 512, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, w, h);
+
+    // Bold orange-white angled hazard stripes
+    const sw = 48;
+    ctx.fillStyle = '#ea580c';
+    for (let x = -h; x < w + h; x += sw * 2) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + sw, 0);
+      ctx.lineTo(x + sw - 46, h);
+      ctx.lineTo(x - 46, h);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Dark center placard for crisp legibility
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.fillRect(108, 20, w - 216, h - 40);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(110, 22, w - 220, h - 44);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 34px "Rajdhani", sans-serif';
+    ctx.fillText('SLOW • ROAD WORK', w / 2, h / 2 - 11);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 20px "Inter", sans-serif';
+    ctx.fillText('NHAI • MERGE LANE', w / 2, h / 2 + 21);
+
+    // Subtle dark metal border frame
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+  });
+}
+
+/** Reflective orange-and-white Indian highway traffic cone wrap texture. */
+export function getTrafficConeTexture(): THREE.CanvasTexture {
+  return makeTexture('hazard_cone', 128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#ea580c';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, Math.floor(h * 0.28), w, Math.floor(h * 0.16));
+    ctx.fillRect(0, Math.floor(h * 0.56), w, Math.floor(h * 0.14));
+  });
+}
+
+/** Soft elliptical ground contact shadow under vehicles & trailers. */
+export function getContactShadowTexture(): THREE.CanvasTexture {
+  return makeTexture('fx_contact_shadow', 256, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(0.84, 1.0);
+    const grad = ctx.createRadialGradient(0, 0, 12, 0, 0, 120);
+    grad.addColorStop(0, 'rgba(0,0,0,0.72)');
+    grad.addColorStop(0.55, 'rgba(0,0,0,0.44)');
+    grad.addColorStop(0.82, 'rgba(0,0,0,0.14)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 120, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+/** Additive twin-fan headlight light pool projected onto the asphalt ahead of the truck. */
+export function getHeadlightPoolTexture(): THREE.CanvasTexture {
+  return makeTexture('fx_headlight_pool', 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'lighter';
+
+    const drawFan = (originX: number) => {
+      const grad = ctx.createRadialGradient(originX, h * 0.96, 4, originX, h * 0.45, h * 0.62);
+      grad.addColorStop(0, 'rgba(255, 248, 204, 0.9)');
+      grad.addColorStop(0.32, 'rgba(254, 240, 155, 0.42)');
+      grad.addColorStop(0.7, 'rgba(250, 224, 120, 0.12)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(originX - 10, h * 0.98);
+      ctx.lineTo(originX - 88, 0);
+      ctx.lineTo(originX + 88, 0);
+      ctx.lineTo(originX + 10, h * 0.98);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    drawFan(w * 0.34);
+    drawFan(w * 0.66);
+
+    ctx.globalCompositeOperation = 'source-over';
   });
 }

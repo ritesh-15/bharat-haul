@@ -100,7 +100,7 @@ export function generateContractsForRoute(
       timeLimitSec: tpl.category === 'perishable' ? Math.round(timeLimitSec * 0.85) : timeLimitSec,
       minLevel: tpl.minLevel,
       fragilityFactor: tpl.fragilityFactor,
-      xpReward: Math.round((180 + (tpl.minLevel - 1) * 60) * route.payoutMultiplier * (driverLevel >= 1 ? 1 : 1)),
+      xpReward: Math.round((180 + (tpl.minLevel - 1) * 60) * route.payoutMultiplier + (driverLevel - 1) * 10),
       cargoVisual: tpl.cargoVisual,
       description: tpl.description,
     };

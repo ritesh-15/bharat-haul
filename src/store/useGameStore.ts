@@ -54,7 +54,7 @@ import type {
 export const INITIAL_TELEMETRY: HudTelemetry = {
   speedKmh: 0,
   rpm: 700,
-  gear: 0,
+  gear: 1,
   fuelLiters: 48,
   fuelMaxLiters: 48,
   cargoHealth: 100,
@@ -121,6 +121,9 @@ export const liveInputState: {
   requestRefuel: boolean;
   requestHornPulse: boolean;
   triggerRestart: boolean;
+  onCameraCycle?: () => void;
+  onToggleLights?: () => void;
+  onToggleWipers?: () => void;
 } = {
   mobile: {
     throttle: 0,

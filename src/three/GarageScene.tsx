@@ -67,7 +67,7 @@ const TurntableTruck: React.FC<TurntableProps> = ({ truckId, customization }) =>
         <meshStandardMaterial color="#1e293b" roughness={0.42} metalness={0.55} />
       </mesh>
       {/* Glowing saffron rim ring */}
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[ringR - 0.18, ringR + 0.05, 64]} />
         <meshBasicMaterial color="#f59e0b" />
       </mesh>

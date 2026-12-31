@@ -1,4 +1,5 @@
 import type { TransmissionMode, TruckSpec, WeatherType } from '../types/game';
+import type { RoadHazard, RoadHazardType } from './roadHazards';
 import type { RoadSpline } from './spline';
 
 export interface VehicleInput {
@@ -25,6 +26,11 @@ export interface VehicleState {
   cabRollVel: number;
   cabPitch: number;       // suspension accel/brake pitch rad
   cabPitchVel: number;
+  cabBounceY: number;     // vertical suspension travel (m)
+  cabBounceVel: number;
+  cameraShake: number;    // transient impact/rumble shake (0..1)
+  hazardCooldown: number;
+  hitHazardThisStep: { type: RoadHazardType; speedMs: number } | null;
   trailerHeading: number; // for articulated Bharat Prima tractor-trailer
   garlandSway: number;    // interior marigold garland / mascot pendulum
   garlandSwayVel: number;
@@ -77,6 +83,11 @@ export function createInitialVehicleState(spline: RoadSpline, truck: TruckSpec):
     cabRollVel: 0,
     cabPitch: 0,
     cabPitchVel: 0,
+    cabBounceY: 0,
+    cabBounceVel: 0,
+    cameraShake: 0,
+    hazardCooldown: 0,
+    hitHazardThisStep: null,
     trailerHeading: spawn.heading,
     garlandSway: 0,
     garlandSwayVel: 0,
@@ -99,9 +110,13 @@ export function stepVehiclePhysics(
   spline: RoadSpline,
   transmission: TransmissionMode,
   weather: WeatherType,
-  dt: number
+  dt: number,
+  hazards: RoadHazard[] = []
 ): void {
   state.hitGuardrailThisStep = 0;
+  state.hitHazardThisStep = null;
+  state.hazardCooldown = Math.max(0, state.hazardCooldown - dt);
+  state.cameraShake = Math.max(0, state.cameraShake - dt * 2.8);
   state.lastThrottle = input.throttle;
   state.shiftCooldown = Math.max(0, state.shiftCooldown - dt);
 
@@ -110,11 +125,17 @@ export function stepVehiclePhysics(
   const totalMassKg = truck.baseMassKg + cargoTons * 1000;
   const massFactor = truck.baseMassKg / Math.max(1000, totalMassKg); // 0.35..0.85
 
-  // Automatic transmission shifting (or intuitive auto-reverse when braking to halt)
+  // Suppress auto-reverse while stopped inside the Point B unloading bay so holding brake finishes unloading cleanly
+  const bay = spline.getParkingBayCenter();
+  const inParkingBay = Math.abs(state.s - bay.s) < 13.0 && Math.abs(state.lateralOffset - bay.lateral) < 3.0;
+
+  // Automatic transmission shifting (or intuitive auto-reverse when braking to halt outside parking bay)
   const absSpeed = Math.abs(state.speedMs);
   if (transmission === 'auto') {
-    if (input.brake > 0.25 && state.speedMs < 0.6 && input.throttle < 0.05) {
+    if (input.brake > 0.25 && state.speedMs < 0.6 && input.throttle < 0.05 && !inParkingBay) {
       state.gear = -1;
+    } else if (inParkingBay && state.gear === -1 && Math.abs(state.speedMs) < 0.6 && input.throttle < 0.05) {
+      state.gear = 1;
     } else if (input.throttle > 0.15 && state.gear === -1 && state.speedMs > -0.8) {
       state.gear = 1;
     } else if (state.gear === 0 && input.throttle > 0.1) {
@@ -122,14 +143,14 @@ export function stepVehiclePhysics(
     } else if (state.gear >= 1 && state.shiftCooldown <= 0) {
       const speedFrac = state.speedMs / maxSpeedMs;
       const upThreshold = GEAR_MAX_SPEED_FRACTION[state.gear] ?? 1.0;
-      if (state.gear < 6 && speedFrac > upThreshold * 0.9 && input.throttle > 0.05) {
+      if (state.gear < 6 && speedFrac > upThreshold * 0.82 && input.throttle > 0.05) {
         state.gear += 1;
-        state.shiftCooldown = 0.45;
+        state.shiftCooldown = 0.38;
       } else if (state.gear > 1) {
         const downThreshold = GEAR_MAX_SPEED_FRACTION[state.gear - 1] ?? 0;
-        if (speedFrac < downThreshold * 0.72) {
+        if (speedFrac < downThreshold * 0.68) {
           state.gear -= 1;
-          state.shiftCooldown = 0.45;
+          state.shiftCooldown = 0.38;
         }
       }
     }
@@ -146,10 +167,10 @@ export function stepVehiclePhysics(
   if (state.gear > 0) {
     const gearMaxMs = maxSpeedMs * (GEAR_MAX_SPEED_FRACTION[state.gear] ?? 1.0) * fuelLimiting;
     const speedRatio = Math.max(0, state.speedMs / Math.max(1, gearMaxMs));
-    // Diesel torque curve: strong low-end pull, gentle taper toward gear redline
-    const torqueCurve = Math.max(0.18, 1.05 - Math.pow(Math.min(1.15, speedRatio), 2.1));
+    // Diesel torque curve: strong low-end & broad midrange pull to reach rated highway speed in Gear 6
+    const torqueCurve = Math.max(0.45, 1.15 - 0.62 * Math.pow(Math.min(1.1, speedRatio), 2.0));
     const driveAccel =
-      truck.engineTorqueNm * (0.45 + gearRatio * 0.16) * (0.48 + massFactor * 0.58) * torqueCurve * grip;
+      truck.engineTorqueNm * (0.48 + gearRatio * 0.16) * (0.54 + massFactor * 0.52) * torqueCurve;
     accel += input.throttle * driveAccel;
 
     if (state.speedMs > gearMaxMs) {
@@ -204,8 +225,8 @@ export function stepVehiclePhysics(
   accel += gravityAccel;
 
   // Rolling resistance + aerodynamic drag
-  const rollingDrag = 0.28 + 0.012 * (1 - massFactor);
-  const aeroDrag = 0.0022 * absSpeed * absSpeed;
+  const rollingDrag = 0.16 + 0.008 * (1 - massFactor);
+  const aeroDrag = 0.0008 * absSpeed * absSpeed;
   if (absSpeed > 0.02) {
     accel -= Math.sign(state.speedMs) * (rollingDrag + aeroDrag);
   }
@@ -219,12 +240,18 @@ export function stepVehiclePhysics(
   state.speedMs += accel * dt;
   // Clamp reverse and overspeed
   state.speedMs = Math.max(-6.5, Math.min(maxSpeedMs * 1.15, state.speedMs));
-  // Tiny deadband when parked on mild slope with brake/handbrake
-  if (Math.abs(state.speedMs) < 0.08 && input.throttle < 0.05 && (input.handbrake || input.brake > 0.2 || Math.abs(effectiveSlope) < 0.025)) {
+  // Tiny deadband when parked on mild slope with brake/handbrake (exclude active auto-reverse!)
+  const wantsAutoReverse = transmission === 'auto' && state.gear === -1 && input.brake > 0.2 && !inParkingBay;
+  if (
+    !wantsAutoReverse &&
+    Math.abs(state.speedMs) < 0.08 &&
+    input.throttle < 0.05 &&
+    (input.handbrake || input.brake > 0.2 || Math.abs(effectiveSlope) < 0.025)
+  ) {
     state.speedMs = 0;
   }
 
-  state.brakingHard = input.brake > 0.55 && state.speedMs > 6.5 || (input.handbrake && state.speedMs > 6.5);
+  state.brakingHard = (input.brake > 0.55 && state.speedMs > 6.5) || (input.handbrake && state.speedMs > 6.5);
 
   // Speed-sensitive Ackermann steering damping & self-centering
   const speedNorm = Math.min(1, absSpeed / 26);
@@ -254,13 +281,18 @@ export function stepVehiclePhysics(
   state.distSqFromCenter = nearest.distSq;
 
   // Guardrail / cliff containment boundary (keep player safely on highway corridor)
-  // Allow slightly wider pullback near Fuel Stop bay on the left shoulder!
+  // Allow pull-in clearance near Fuel Stop bay / Dhaba without letting trucks pass through pumps or buildings!
   let extraLeftAllowance = 0;
   for (const lm of spline.route.landmarks) {
-    if (lm.type === 'fuel' || lm.type === 'dhaba') {
+    if (lm.type === 'fuel') {
       const lmS = lm.ratio * spline.totalLength;
-      if (Math.abs(state.s - lmS) < (lm.lengthM ?? 60) * 0.72) {
-        extraLeftAllowance = 7.5;
+      if (Math.abs(state.s - lmS) < (lm.lengthM ?? 60) * 0.65) {
+        extraLeftAllowance = Math.max(extraLeftAllowance, 4.2);
+      }
+    } else if (lm.type === 'dhaba') {
+      const lmS = lm.ratio * spline.totalLength;
+      if (Math.abs(state.s - lmS) < 28) {
+        extraLeftAllowance = Math.max(extraLeftAllowance, 2.8);
       }
     }
   }
@@ -279,11 +311,68 @@ export function stepVehiclePhysics(
     if (impactSpeed > 2.2) {
       state.hitGuardrailThisStep = impactSpeed;
     }
-    // Gently steer heading back toward road tangent & damp speed slightly
+    // Gently steer heading back toward road tangent & apply smooth dt-scaled scrape damping (no 60Hz instant stop!)
     const headingDiff = normalizeAngle(nearest.frame.heading - state.heading);
-    state.heading += headingDiff * 0.14;
-    state.speedMs *= 0.84;
+    state.heading += headingDiff * Math.min(1, 7.5 * dt);
+    state.speedMs *= Math.pow(0.45, dt);
     state.lateralOffset = clampedLat;
+  }
+
+  // Road Hazard suspension bumps & barricade collisions
+  if (hazards.length > 0 && absSpeed > 1.2 && state.hazardCooldown <= 0) {
+    const spdFrac = Math.min(1.25, absSpeed / 16);
+    for (let i = 0; i < hazards.length; i++) {
+      const h = hazards[i];
+      const ds = Math.abs(state.s - h.s);
+      if (ds > h.lengthM * 0.5 + 2.0) continue;
+      const dLat = Math.abs(state.lateralOffset - h.lateral);
+
+      if (h.type === 'pothole' && ds < h.lengthM * 0.5 + 0.7 && dLat < h.widthM * 0.5 + truckHalfW * 0.72) {
+        const side = state.lateralOffset >= h.lateral ? -1 : 1;
+        state.cabBounceVel -= 2.4 * spdFrac;
+        state.cabRollVel += side * 0.48 * spdFrac;
+        state.garlandSwayVel += side * 1.45 * spdFrac;
+        state.cameraShake = Math.max(state.cameraShake, Math.min(0.85, 0.22 + 0.42 * spdFrac));
+        state.hazardCooldown = 0.42;
+        state.hitHazardThisStep = { type: 'pothole', speedMs: absSpeed };
+        break;
+      }
+
+      if (h.type === 'speed_breaker' && ds < h.lengthM * 0.5 + 0.65 && dLat < h.widthM * 0.5 + truckHalfW * 0.35) {
+        state.cabBounceVel += 2.75 * spdFrac;
+        state.cabPitchVel -= 0.44 * spdFrac;
+        state.garlandSwayVel += 1.1 * spdFrac;
+        state.cameraShake = Math.max(state.cameraShake, Math.min(0.9, 0.18 + 0.48 * spdFrac));
+        state.hazardCooldown = 0.55;
+        state.hitHazardThisStep = { type: 'speed_breaker', speedMs: absSpeed };
+        break;
+      }
+
+      if (h.type === 'rumble_strip' && ds < h.lengthM * 0.5 + 0.4 && dLat < h.widthM * 0.5 + truckHalfW * 0.35) {
+        const buzz = Math.sin(state.s * 6.5) >= 0 ? 1 : -1;
+        state.cabBounceVel += buzz * 0.62 * spdFrac;
+        state.cameraShake = Math.max(state.cameraShake, 0.15 * spdFrac);
+        state.hazardCooldown = 0.1;
+        state.hitHazardThisStep = { type: 'rumble_strip', speedMs: absSpeed };
+        break;
+      }
+
+      if (
+        h.type === 'roadwork' &&
+        h.blockedLaneIdx !== undefined &&
+        ds < h.lengthM * 0.5 + 1.45 &&
+        dLat < h.widthM * 0.5 + truckHalfW * 0.65
+      ) {
+        state.speedMs *= 0.58;
+        state.cabBounceVel -= 2.3;
+        state.cabPitchVel += 0.58;
+        state.garlandSwayVel += 1.8;
+        state.cameraShake = 0.92;
+        state.hazardCooldown = 1.25;
+        state.hitHazardThisStep = { type: 'roadwork', speedMs: absSpeed };
+        break;
+      }
+    }
   }
 
   // Clamp start/end longitudinal bounds so truck doesn't drive off world edge
@@ -336,9 +425,10 @@ export function stepVehiclePhysics(
   }
   state.rpm += (targetRpm - state.rpm) * Math.min(1, 7.5 * dt);
 
-  // Cab body roll & pitch damped springs (authentic heavy commercial feel!)
+  // Cab body roll, pitch & vertical bounce damped springs (authentic heavy commercial feel!)
   const lateralAccel = state.speedMs * yawRate;
-  const rollTarget = Math.max(-0.085, Math.min(0.085, lateralAccel * 0.016));
+  // Centrifugal force throws cab roof outward: left turn (lateralAccel > 0) rolls roof right (rotation.z < 0)
+  const rollTarget = Math.max(-0.085, Math.min(0.085, -lateralAccel * 0.016));
   const rollSpring = 18 * (rollTarget - state.cabRoll) - 4.4 * state.cabRollVel;
   state.cabRollVel += rollSpring * dt;
   state.cabRoll += state.cabRollVel * dt;
@@ -348,11 +438,15 @@ export function stepVehiclePhysics(
   state.cabPitchVel += pitchSpring * dt;
   state.cabPitch += state.cabPitchVel * dt;
 
-  // Interior marigold garland / mascot pendulum sway
-  const swayTarget = -lateralAccel * 0.055;
+  const bounceSpring = 48 * (0 - state.cabBounceY) - 6.8 * state.cabBounceVel;
+  state.cabBounceVel += bounceSpring * dt;
+  state.cabBounceY = Math.max(-0.22, Math.min(0.28, state.cabBounceY + state.cabBounceVel * dt));
+
+  // Interior marigold garland / mascot pendulum sway (swings outward on turns, clamped to +-0.38 rad)
+  const swayTarget = Math.max(-0.38, Math.min(0.38, lateralAccel * 0.055));
   const swaySpring = 22 * (swayTarget - state.garlandSway) - 3.2 * state.garlandSwayVel;
   state.garlandSwayVel += swaySpring * dt;
-  state.garlandSway += state.garlandSwayVel * dt;
+  state.garlandSway = Math.max(-0.38, Math.min(0.38, state.garlandSway + state.garlandSwayVel * dt));
 
   // Fuel consumption
   if (state.fuelLiters > 0 && (absSpeed > 0.2 || input.throttle > 0.05)) {

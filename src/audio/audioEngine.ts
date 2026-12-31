@@ -10,7 +10,10 @@
  * - Police siren / E-Challan alert beep
  * - Metallic collision thud
  * - Subtle rain hiss ambience
+ * - Road thud (pothole / speed breaker / rumble), rival vehicle horns, and stray cow moo
  */
+import type { TrafficVehicleType } from '../types/game';
+
 class BharatAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -28,6 +31,9 @@ class BharatAudioEngine {
   private volume = 0.72;
   private muted = false;
   private lastBrakeTime = 0;
+  private lastThudTime = 0;
+  private lastRivalHornTime = 0;
+  private lastMooTime = 0;
 
   public unlock(): void {
     if (this.initialized) {
@@ -303,6 +309,119 @@ class BharatAudioEngine {
     nGain.connect(this.masterGain);
     noise.start(now);
     noise.stop(now + 0.22);
+  }
+
+  public playRoadThud(intensity: number): void {
+    if (!this.initialized || !this.ctx || !this.noiseBuffer || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastThudTime < 0.12) return;
+    this.lastThudTime = now;
+
+    const clamped = Math.max(0.15, Math.min(1, intensity));
+    const vol = 0.06 + clamped * 0.16;
+
+    // Suspension bounce low thump
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(92 + clamped * 28, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.14);
+    const oGain = this.ctx.createGain();
+    oGain.gain.setValueAtTime(vol, now);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(oGain);
+    oGain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.18);
+
+    // Tire/gravel crunch burst
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 340 + clamped * 260;
+    filter.Q.value = 1.2;
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(vol * 0.55, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.12);
+  }
+
+  public playRivalHorn(type: TrafficVehicleType): void {
+    if (!this.initialized || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastRivalHornTime < 1.2) return;
+    this.lastRivalHornTime = now;
+
+    const freqs =
+      type === 'bike'
+        ? [880]
+        : type === 'auto'
+        ? [620, 740]
+        : type === 'car'
+        ? [420, 520]
+        : [260, 330]; // bus / truck deep air horn
+
+    // Double honk burst for authentic impatient Indian highway overtake
+    const bursts = type === 'bike' ? [0] : [0, 0.22];
+    bursts.forEach((offset) => {
+      const start = now + offset;
+      const dur = type === 'bus' || type === 'truck' ? 0.18 : 0.13;
+      const filter = this.ctx!.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = type === 'bike' ? 2400 : 1500;
+      const gain = this.ctx!.createGain();
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(type === 'bike' ? 0.055 : 0.08, start + 0.015);
+      gain.gain.setValueAtTime(type === 'bike' ? 0.05 : 0.075, start + dur - 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      filter.connect(gain);
+      gain.connect(this.masterGain!);
+
+      freqs.forEach((f) => {
+        const osc = this.ctx!.createOscillator();
+        osc.type = type === 'bike' ? 'square' : 'sawtooth';
+        osc.frequency.setValueAtTime(f, start);
+        osc.connect(filter);
+        osc.start(start);
+        osc.stop(start + dur + 0.02);
+      });
+    });
+  }
+
+  public playCowMoo(): void {
+    if (!this.initialized || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastMooTime < 1.8) return;
+    this.lastMooTime = now;
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(148, now);
+    osc.frequency.linearRampToValueAtTime(172, now + 0.18);
+    osc.frequency.exponentialRampToValueAtTime(118, now + 0.78);
+
+    const formant = this.ctx.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.frequency.setValueAtTime(360, now);
+    formant.frequency.linearRampToValueAtTime(520, now + 0.25);
+    formant.frequency.linearRampToValueAtTime(290, now + 0.78);
+    formant.Q.value = 3.6;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.14);
+    gain.gain.setValueAtTime(0.095, now + 0.52);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+
+    osc.connect(formant);
+    formant.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.88);
   }
 
   public stopAllContinuous(): void {

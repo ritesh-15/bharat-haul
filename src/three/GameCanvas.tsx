@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { audioEngine } from '../audio/audioEngine';
 import { ROUTE_SPECS } from '../data/routes';
 import { TRUCK_SPECS } from '../data/trucks';
+import { createRoadHazards } from '../engine/roadHazards';
 import { createInitialRulesState, stepRulesEngine } from '../engine/rulesEngine';
 import { getRoadSpline } from '../engine/spline';
 import {
@@ -22,8 +23,10 @@ import type {
   MirrorBlip,
   TripReceiptData,
 } from '../types/game';
+import { RoadHazardsMesh } from './RoadHazardsMesh';
+import { RoadsidePeople } from './RoadsidePeople';
 import { RoadWorld, type WorldRefs } from './RoadWorld';
-import { TrafficMesh } from './TrafficMesh';
+import { TrafficMesh, type TrafficVisualHandle } from './TrafficMesh';
 import { TruckModel, type TruckVisualRefs } from './TruckModel';
 import { WeatherFX } from './WeatherFX';
 
@@ -49,15 +52,23 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
   const customization = progress.customizations[truckId];
 
   const spline = useMemo(() => getRoadSpline(routeId), [routeId]);
-  const nightMode = timeOfDay === 'night' || timeOfDay === 'sunset';
+  const hazards = useMemo(() => createRoadHazards(spline, tripSeed), [spline, tripSeed]);
+  const hazardsRef = useRef(hazards);
+  useEffect(() => {
+    hazardsRef.current = hazards;
+  }, [hazards]);
 
-  // Camera state managed cleanly via local React state ONLY when mode switches (not in useFrame!)
+  const nightMode = timeOfDay === 'night' || timeOfDay === 'sunset';
+  const lowVisibility = nightMode || weather === 'fog' || weather === 'rain';
+
+  // Camera/light/wiper state managed strictly outside useFrame (callbacks + CustomEvent!)
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
-  const [headlightMode, setHeadlightMode] = useState<HeadlightMode>(nightMode ? 2 : timeOfDay === 'morning' ? 0 : 0);
+  const [headlightMode, setHeadlightMode] = useState<HeadlightMode>(nightMode ? 2 : 0);
   const [wipersOn, setWipersOn] = useState<boolean>(weather === 'rain');
 
   const cameraModeRef = useRef<CameraMode>('chase');
   const manualCamOverrideRef = useRef<boolean>(false);
+  const autoTopDownQueuedRef = useRef<boolean>(false);
   const headlightRef = useRef<HeadlightMode>(headlightMode);
   const wipersRef = useRef<boolean>(wipersOn);
   const indicatorRef = useRef<IndicatorState>(0);
@@ -82,12 +93,13 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
     setWipersOn(wp);
     wipersRef.current = wp;
     manualCamOverrideRef.current = false;
+    autoTopDownQueuedRef.current = false;
     setCameraMode('chase');
     cameraModeRef.current = 'chase';
     indicatorRef.current = 0;
   }, [tripSeed, timeOfDay, weather]);
 
-  // Mutable simulation state (zero React state inside useFrame!)
+  // Mutable simulation state (zero React state & zero heavy allocations inside useFrame!)
   const vehicleRef = useRef(createInitialVehicleState(spline, truckSpec));
   const trafficStateRef = useRef<TrafficEntity[]>(createInitialTraffic(spline, tripSeed));
   const signalsRef = useRef(createInitialSignals(spline));
@@ -95,14 +107,18 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
   const keysRef = useRef<Record<string, boolean>>({});
   const accumulatorRef = useRef(0);
   const hudTimerRef = useRef(0);
+  const simClockRef = useRef(0);
   const blinkTimerRef = useRef(0);
   const blinkHighRef = useRef(false);
   const hornActiveRef = useRef(false);
   const completedRef = useRef(false);
+  const hazardAlertCooldownRef = useRef(0);
   const camPosRef = useRef(new THREE.Vector3());
   const camLookRef = useRef(new THREE.Vector3());
+  const tmpVecRef = useRef(new THREE.Vector3());
   const focusRef = useRef(new THREE.Vector3());
   const trafficRefs = useRef<Array<THREE.Group | null>>([]);
+  const trafficVisualRefs = useRef<Array<TrafficVisualHandle | null>>([]);
   const truckGroupRef = useRef<THREE.Group>(null);
   const truckVisualRefs = useRef<TruckVisualRefs>({});
   const worldRefs = useRef<WorldRefs>({ tollGates: {}, signalMats: {} });
@@ -116,11 +132,14 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
     vehicleRef.current = createInitialVehicleState(spline, truckSpec);
     const freshTraffic = createInitialTraffic(spline, tripSeed);
     trafficStateRef.current = freshTraffic;
+    trafficRefs.current = [];
+    trafficVisualRefs.current = [];
     setTrafficSeedList(freshTraffic);
     signalsRef.current = createInitialSignals(spline);
     rulesRef.current = createInitialRulesState(spline);
     accumulatorRef.current = 0;
     hudTimerRef.current = 0;
+    hazardAlertCooldownRef.current = 0;
     completedRef.current = false;
 
     const v = vehicleRef.current;
@@ -134,7 +153,7 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
     focusRef.current.set(v.x, v.y, v.z);
   }, [spline, truckSpec, tripSeed]);
 
-  // Keyboard bindings
+  // Keyboard bindings, HUD callbacks, auto-topdown listener & window blur safety cleanup
   useEffect(() => {
     let lastCamMs = 0;
     let lastLightMs = 0;
@@ -167,6 +186,29 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
       const next = !wipersRef.current;
       wipersRef.current = next;
       setWipersOn(next);
+    };
+
+    // Bind direct HUD button callbacks so UI actions never call React setState from inside useFrame
+    liveInputState.onCameraCycle = cycleCamera;
+    liveInputState.onToggleLights = toggleLights;
+    liveInputState.onToggleWipers = toggleWipers;
+
+    const onAutoTopDown = () => {
+      if (!manualCamOverrideRef.current && cameraModeRef.current === 'chase') {
+        cameraModeRef.current = 'topdown';
+        setCameraMode('topdown');
+      }
+    };
+
+    const handleBlur = () => {
+      keysRef.current = {};
+      liveInputState.mobile.throttle = 0;
+      liveInputState.mobile.brake = 0;
+      liveInputState.mobile.steer = 0;
+      liveInputState.mobile.handbrake = false;
+      liveInputState.mobile.horn = false;
+      hornActiveRef.current = false;
+      audioEngine.setHorn(false);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -213,9 +255,16 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('bh-auto-topdown', onAutoTopDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('bh-auto-topdown', onAutoTopDown);
+      liveInputState.onCameraCycle = undefined;
+      liveInputState.onToggleLights = undefined;
+      liveInputState.onToggleWipers = undefined;
     };
   }, []);
 
@@ -224,6 +273,7 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
     audioEngine.setVolume(settings.volume, settings.muted);
     if (screen !== 'driving') {
       audioEngine.stopAllContinuous();
+      hornActiveRef.current = false;
     }
   }, [settings.volume, settings.muted, screen]);
 
@@ -290,27 +340,21 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
     const store = useGameStore.getState();
     const isDriving = store.screen === 'driving';
     const dtFrame = Math.min(0.05, rawDelta);
+    simClockRef.current += dtFrame;
+    hazardAlertCooldownRef.current = Math.max(0, hazardAlertCooldownRef.current - dtFrame);
 
-    // Handle HUD-requested one-shot actions
+    // Handle fallback boolean flags via registered callbacks outside useFrame React setters
     if (liveInputState.requestCameraCycle) {
       liveInputState.requestCameraCycle = false;
-      manualCamOverrideRef.current = true;
-      const next: CameraMode =
-        cameraModeRef.current === 'chase' ? 'cabin' : cameraModeRef.current === 'cabin' ? 'topdown' : 'chase';
-      cameraModeRef.current = next;
-      setCameraMode(next);
+      liveInputState.onCameraCycle?.();
     }
     if (liveInputState.requestToggleLights) {
       liveInputState.requestToggleLights = false;
-      const next = ((headlightRef.current + 1) % 3) as HeadlightMode;
-      headlightRef.current = next;
-      setHeadlightMode(next);
+      liveInputState.onToggleLights?.();
     }
     if (liveInputState.requestToggleWipers) {
       liveInputState.requestToggleWipers = false;
-      const next = !wipersRef.current;
-      wipersRef.current = next;
-      setWipersOn(next);
+      liveInputState.onToggleWipers?.();
     }
     if (liveInputState.requestIndicator !== null) {
       const req = liveInputState.requestIndicator;
@@ -333,25 +377,34 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
     const v = vehicleRef.current;
     const rules = rulesRef.current;
 
-    // Refuel action when inside fuel bay
+    // Refuel action when inside fuel bay (exact pay-for-what-you-get diesel; no free 12L exploit!)
     if (liveInputState.requestRefuel) {
       liveInputState.requestRefuel = false;
-      if (rules.nearFuelPump && v.fuelLiters < truckSpec.fuelTankLiters - 1) {
+      if (rules.nearFuelPump && v.fuelLiters < truckSpec.fuelTankLiters - 0.5) {
         const litersNeeded = truckSpec.fuelTankLiters - v.fuelLiters;
         const cost = Math.round(litersNeeded * 95); // ₹95/L Indian diesel
         const affordableCost = Math.min(store.progress.cash, cost);
-        if (cost <= 0 || affordableCost > 0) {
-          const litersAdded = affordableCost === cost ? litersNeeded : affordableCost / 95;
-          v.fuelLiters = Math.min(truckSpec.fuelTankLiters, v.fuelLiters + Math.max(litersAdded, 12));
+        if (cost > 0 && affordableCost > 0) {
+          const litersAdded = affordableCost >= cost ? litersNeeded : affordableCost / 95;
+          v.fuelLiters = Math.min(truckSpec.fuelTankLiters, v.fuelLiters + litersAdded);
           store.deductCashInstant(affordableCost);
           audioEngine.playCoinChime();
           store.pushAlert({
             id: `fuel_${Date.now()}`,
-            reason: `Refueled +${Math.round(litersAdded)}L Diesel (−₹${affordableCost.toLocaleString('en-IN')})`,
+            reason: `Refueled +${litersAdded.toFixed(1)}L Diesel (−₹${affordableCost.toLocaleString('en-IN')})`,
             code: 'FUEL STOP',
             amount: affordableCost,
             timestamp: Date.now(),
             severity: 'bonus',
+          });
+        } else if (cost > 0 && store.progress.cash <= 0) {
+          store.pushAlert({
+            id: `nofuelcash_${Date.now()}`,
+            reason: 'Insufficient cash balance to refuel diesel',
+            code: 'FUEL STOP',
+            amount: 0,
+            timestamp: Date.now(),
+            severity: 'warning',
           });
         }
       }
@@ -385,7 +438,8 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
           spline,
           store.settings.transmission,
           weather,
-          FIXED_DT
+          FIXED_DT,
+          hazardsRef.current
         );
         stepSignals(signalsRef.current, FIXED_DT);
         const collision = stepTrafficAI(
@@ -396,7 +450,31 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
           horn,
           signalsRef.current,
           spline,
-          FIXED_DT
+          FIXED_DT,
+          hazardsRef.current,
+          (aiEv) => {
+            if (aiEv.kind === 'road_rage') {
+              audioEngine.playRivalHorn(aiEv.type);
+              store.pushAlert({
+                id: `rage_${Date.now()}_${aiEv.vehicleId}`,
+                reason: `Impatient ${aiEv.type.toUpperCase()} overtaking — Keep Left!`,
+                code: 'HIGHWAY TRAFFIC ALERT',
+                amount: 0,
+                timestamp: Date.now(),
+                severity: 'warning',
+              });
+            } else if (aiEv.kind === 'cow_scatter') {
+              audioEngine.playCowMoo();
+              store.pushAlert({
+                id: `cow_${Date.now()}_${aiEv.vehicleId}`,
+                reason: 'Stray cow clearing lane — watch shoulder!',
+                code: 'ROAD ALERT • CATTLE',
+                amount: 0,
+                timestamp: Date.now(),
+                severity: 'warning',
+              });
+            }
+          }
         );
         stepRulesEngine(
           rules,
@@ -430,6 +508,15 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
             onCollision: (intensity) => {
               audioEngine.playCollision(intensity);
             },
+            onRoadThud: (intensity) => {
+              audioEngine.playRoadThud(intensity);
+            },
+            onHazardWarning: (ev) => {
+              if (hazardAlertCooldownRef.current <= 0) {
+                hazardAlertCooldownRef.current = 1.8;
+                store.pushAlert(ev);
+              }
+            },
             onTripComplete: (grade) => {
               finishTrip(grade);
             },
@@ -440,10 +527,15 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
         steps++;
       }
 
-      // Auto-assist top-down camera when entering Point B unloading bay
-      if (rules.nearParkingBay && !manualCamOverrideRef.current && cameraModeRef.current === 'chase') {
-        cameraModeRef.current = 'topdown';
-        setCameraMode('topdown');
+      // Auto-assist top-down camera when entering Point B unloading bay (dispatched outside React setState)
+      if (
+        rules.nearParkingBay &&
+        !manualCamOverrideRef.current &&
+        !autoTopDownQueuedRef.current &&
+        cameraModeRef.current === 'chase'
+      ) {
+        autoTopDownQueuedRef.current = true;
+        window.dispatchEvent(new CustomEvent('bh-auto-topdown'));
       }
 
       // Audio updates
@@ -477,6 +569,7 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
 
     const vr = truckVisualRefs.current;
     if (vr.cabBody) {
+      vr.cabBody.position.y = v.cabBounceY;
       vr.cabBody.rotation.z = v.cabRoll;
       vr.cabBody.rotation.x = v.cabPitch;
     }
@@ -515,14 +608,31 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
       vr.reverseMats.forEach((m) => (m.emissiveIntensity = v.gear === -1 ? 3.0 : 0));
     }
 
-    // Update AI traffic transforms
+    // Update AI traffic transforms, hill pitch, road-rage headlight flash, bike lean & cow bob
     const tList = trafficStateRef.current;
     for (let i = 0; i < tList.length; i++) {
+      const te = tList[i];
       const g = trafficRefs.current[i];
       if (g) {
-        const te = tList[i];
         g.position.set(te.x, te.y, te.z);
-        g.rotation.set(0, te.heading, 0);
+        g.rotation.set(te.pitch, te.heading, 0, 'YXZ');
+      }
+      const vh = trafficVisualRefs.current[i];
+      if (vh) {
+        if (vh.headlightMat) {
+          if (te.rageFlashTimer > 0) {
+            vh.headlightMat.emissiveIntensity = Math.sin(te.rageFlashTimer * 24) > 0 ? 5.2 : 0.15;
+          } else {
+            vh.headlightMat.emissiveIntensity = lowVisibility ? 2.4 : 0.2;
+          }
+        }
+        if (vh.cowBody) {
+          vh.cowBody.position.y = te.speedMs > 0.2 ? Math.abs(Math.sin(te.walkPhase)) * 0.08 : 0;
+          vh.cowBody.rotation.z = te.speedMs > 0.2 ? Math.sin(te.walkPhase) * 0.04 : 0;
+        }
+        if (vh.bikeTilt) {
+          vh.bikeTilt.rotation.z = te.speedMs > 4 ? -Math.cos(te.walkPhase) * 0.14 : 0;
+        }
       }
     }
 
@@ -544,11 +654,15 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
       }
     }
 
-    // ============ CAMERA CONTROLLERS ============
+    // ============ CAMERA CONTROLLERS (zero allocations!) ============
     const fx = -Math.sin(v.heading);
     const fz = -Math.cos(v.heading);
     const rx = Math.cos(v.heading);
     const rz = -Math.sin(v.heading);
+    const shakeAmp = v.cameraShake;
+    const shakeT = simClockRef.current;
+    const shakeX = shakeAmp > 0.005 ? Math.sin(shakeT * 57) * shakeAmp * 0.16 : 0;
+    const shakeY = shakeAmp > 0.005 ? Math.cos(shakeT * 71) * shakeAmp * 0.18 : 0;
 
     if (cameraModeRef.current === 'chase') {
       const dist = truckSpec.hasTrailer ? 17.5 : truckSpec.id === 'chota_haathi' ? 9.5 : 12.6;
@@ -564,9 +678,14 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
       const lookX = v.x + fx * 12;
       const lookY = v.y + 2.0 + v.pitch * 8;
       const lookZ = v.z + fz * 12;
-      camLookRef.current.lerp(new THREE.Vector3(lookX, lookY, lookZ), lerpF * 1.3);
+      tmpVecRef.current.set(lookX, lookY, lookZ);
+      camLookRef.current.lerp(tmpVecRef.current, Math.min(1, lerpF * 1.3));
 
-      camera.position.copy(camPosRef.current);
+      camera.position.set(
+        camPosRef.current.x + shakeX,
+        camPosRef.current.y + shakeY,
+        camPosRef.current.z
+      );
       camera.lookAt(camLookRef.current);
     } else if (cameraModeRef.current === 'cabin') {
       // Right-hand drive (India RHD!) driver seat camera framed to show dials, wheel, panoramic road, and marigold garland
@@ -574,8 +693,8 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
       const eyeH = truckSpec.id === 'chota_haathi' ? 1.54 : truckSpec.id === 'desi_samrat' ? 2.46 : truckSpec.id === 'deccan_hauler' ? 2.58 : 2.62;
       const seatRight = truckSpec.id === 'chota_haathi' ? 0.26 : truckSpec.id === 'desi_samrat' ? 0.36 : 0.38;
       camera.position.set(
-        v.x + fx * eyeFwd + rx * seatRight,
-        v.y + eyeH,
+        v.x + fx * eyeFwd + rx * seatRight + shakeX * 0.45,
+        v.y + eyeH + v.cabBounceY * 0.8 + shakeY * 0.55,
         v.z + fz * eyeFwd + rz * seatRight
       );
       const lookX = camera.position.x + fx * 28;
@@ -588,7 +707,8 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
       const desiredY = v.y + 28;
       const desiredZ = v.z - fz * 7.5;
       const lerpF = 1 - Math.exp(-4.5 * dtFrame);
-      camPosRef.current.lerp(new THREE.Vector3(desiredX, desiredY, desiredZ), lerpF);
+      tmpVecRef.current.set(desiredX, desiredY, desiredZ);
+      camPosRef.current.lerp(tmpVecRef.current, lerpF);
       camera.position.copy(camPosRef.current);
       camera.lookAt(v.x + fx * 4, v.y, v.z + fz * 4);
     }
@@ -713,8 +833,16 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
         spline={spline}
         quality={settings.graphicsQuality}
         nightMode={nightMode}
+        weather={weather}
+        timeOfDay={timeOfDay}
         worldRefs={worldRefs}
       />
+
+      {/* Road Hazards: Potholes, Speed Breakers, Rumble Strips, NHAI Barricades & Cones */}
+      <RoadHazardsMesh hazards={hazards} />
+
+      {/* Animated Indian Roadside People (Traffic Police, Dispatchers, Dhaba & Fuel Attendants, Villagers) */}
+      <RoadsidePeople spline={spline} focusRef={focusRef} />
 
       {/* Player Truck */}
       <group ref={truckGroupRef}>
@@ -725,18 +853,23 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
           headlights={headlightMode}
           indicator={indicatorRef.current}
           showInteriorDetails={cameraMode === 'cabin'}
+          showGroundEffects={true}
+          lowVisibility={lowVisibility}
           visualRefs={truckVisualRefs}
         />
       </group>
 
-      {/* AI Traffic */}
+      {/* AI Traffic (Autos, Cars, Buses, Trucks, Bikes, Stray Desi Cows) */}
       {trafficSeedList.map((entity, idx) => (
         <TrafficMesh
           key={`${tripSeed}_${entity.id}`}
           entity={entity}
-          headlightsOn={nightMode || weather === 'fog' || weather === 'rain'}
+          headlightsOn={lowVisibility}
           meshRef={(el) => {
             trafficRefs.current[idx] = el;
+          }}
+          visualRef={(handle) => {
+            trafficVisualRefs.current[idx] = handle;
           }}
         />
       ))}
