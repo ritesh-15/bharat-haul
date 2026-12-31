@@ -293,12 +293,10 @@ export function stepRulesEngine(
     rules.truckIntegrity = Math.max(0, rules.truckIntegrity - (6 + severity * 14));
     rules.cargoHealth = Math.max(0, rules.cargoHealth - (5 + severity * 12) * fragilityFactor);
     rules.finesTotal += fineAmt;
-    const ev = makeEvent(
-      `Collision with ${collision.type.toUpperCase()} — Damage & Penalty`,
-      'INCIDENT • CARGO IMPACT',
-      fineAmt,
-      'fine'
-    );
+    const ev =
+      collision.type === 'cow'
+        ? makeEvent('Stray Cow Impact — Honk [H] & Watch Shoulder!', 'INCIDENT • CATTLE IMPACT', fineAmt, 'fine')
+        : makeEvent(`Collision with ${collision.type.toUpperCase()} — Damage & Penalty`, 'INCIDENT • CARGO IMPACT', fineAmt, 'fine');
     rules.challans.push(ev);
     cb.onCollision(Math.max(0.45, severity));
     cb.onChallan(ev);

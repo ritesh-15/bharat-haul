@@ -292,6 +292,7 @@ export function createRoadHazards(spline: RoadSpline, seed: number): RoadHazard[
     if (isInsideExclusion(s, 32)) continue;
     if (hasCloseType('pothole', s, 44)) continue;
     if (hasCloseType('speed_breaker', s, 18)) continue;
+    if (hasCloseType('rumble_strip', s, 10)) continue;
 
     // Avoid spawning directly behind/on top of a roadwork barricade
     const onBarricade = hazards.some((h) => h.type === 'roadwork' && Math.abs(h.s - s) < 28);

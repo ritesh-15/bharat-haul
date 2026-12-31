@@ -858,20 +858,25 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
               {Array.from({ length: archCount }).map((_, idx) => {
                 const subS = s - len * 0.5 + idx * 14;
                 const sf = spline.getFrameAtS(subS);
+                const pitch = Math.asin(Math.max(-0.45, Math.min(0.45, sf.slope)));
                 return (
-                  <group key={idx} position={[sf.position.x, sf.position.y, sf.position.z]} rotation={[0, sf.heading, 0]}>
+                  <group
+                    key={idx}
+                    position={[sf.position.x, sf.position.y, sf.position.z]}
+                    rotation={[pitch, sf.heading, 0, 'YXZ']}
+                  >
                     {/* Left & right tunnel walls */}
                     <mesh position={[-half - 0.8, 4.2, 0]}>
-                      <boxGeometry args={[1.6, 8.6, 14.5]} />
+                      <boxGeometry args={[1.6, 8.6, 14.8]} />
                       <meshStandardMaterial color="#334155" roughness={0.95} />
                     </mesh>
                     <mesh position={[half + 0.8, 4.2, 0]}>
-                      <boxGeometry args={[1.6, 8.6, 14.5]} />
+                      <boxGeometry args={[1.6, 8.6, 14.8]} />
                       <meshStandardMaterial color="#334155" roughness={0.95} />
                     </mesh>
                     {/* Ceiling slab */}
                     <mesh position={[0, 8.3, 0]}>
-                      <boxGeometry args={[half * 2 + 3.2, 1.4, 14.5]} />
+                      <boxGeometry args={[half * 2 + 3.2, 1.4, 14.8]} />
                       <meshStandardMaterial color="#1e293b" roughness={0.92} />
                     </mesh>
                     {/* Warm sodium tunnel light strip */}
@@ -894,14 +899,19 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
               {Array.from({ length: pillars }).map((_, idx) => {
                 const subS = s - len * 0.5 + idx * 24;
                 const sf = spline.getFrameAtS(subS);
+                const pitch = Math.asin(Math.max(-0.45, Math.min(0.45, sf.slope)));
                 return (
-                  <group key={idx} position={[sf.position.x, sf.position.y, sf.position.z]} rotation={[0, sf.heading, 0]}>
+                  <group
+                    key={idx}
+                    position={[sf.position.x, sf.position.y, sf.position.z]}
+                    rotation={[pitch, sf.heading, 0, 'YXZ']}
+                  >
                     <mesh position={[-half - 0.4, 1.1, 0]}>
-                      <boxGeometry args={[0.6, 2.2, 23]} />
+                      <boxGeometry args={[0.6, 2.2, 23.4]} />
                       <meshStandardMaterial color="#94a3b8" roughness={0.75} />
                     </mesh>
                     <mesh position={[half + 0.4, 1.1, 0]}>
-                      <boxGeometry args={[0.6, 2.2, 23]} />
+                      <boxGeometry args={[0.6, 2.2, 23.4]} />
                       <meshStandardMaterial color="#94a3b8" roughness={0.75} />
                     </mesh>
                   </group>

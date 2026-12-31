@@ -34,6 +34,7 @@ class BharatAudioEngine {
   private lastThudTime = 0;
   private lastRivalHornTime = 0;
   private lastMooTime = 0;
+  private lastGearTime = 0;
 
   public unlock(): void {
     if (this.initialized) {
@@ -422,6 +423,41 @@ class BharatAudioEngine {
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.88);
+  }
+
+  public playGearClunk(): void {
+    if (!this.initialized || !this.ctx || !this.noiseBuffer || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastGearTime < 0.12) return;
+    this.lastGearTime = now;
+
+    // Short metallic H-gate shifter latch clunk
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(195, now);
+    osc.frequency.exponentialRampToValueAtTime(68, now + 0.065);
+    const oGain = this.ctx.createGain();
+    oGain.gain.setValueAtTime(0.085, now);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    osc.connect(oGain);
+    oGain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.085);
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1100;
+    filter.Q.value = 2.0;
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.032, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.masterGain);
+    noise.start(now);
+    noise.stop(now + 0.055);
   }
 
   public stopAllContinuous(): void {

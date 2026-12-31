@@ -219,24 +219,10 @@ export const HUD: React.FC = () => {
 
   return (
     <div className="fixed inset-0 pointer-events-none z-20 flex flex-col justify-between p-2.5 sm:p-4">
-      {/* Cabin Rain Drops & Sweeping Wipers Overlay */}
-      {hud.cameraMode === 'cabin' && weather === 'rain' && (
+      {/* Cabin Rain Drops Overlay when wipers are off (3D wipers sweep inside CabinInterior!) */}
+      {hud.cameraMode === 'cabin' && weather === 'rain' && !hud.wipersOn && (
         <div className="fixed inset-0 pointer-events-none overflow-hidden z-10">
-          {!hud.wipersOn && (
-            <div className="w-full h-full opacity-40 bg-[radial-gradient(circle_at_20%_30%,rgba(226,232,240,0.45)_1px,transparent_2px),radial-gradient(circle_at_70%_20%,rgba(226,232,240,0.4)_1.5px,transparent_2.5px),radial-gradient(circle_at_45%_65%,rgba(226,232,240,0.35)_1.5px,transparent_3px)] bg-[length:90px_90px]" />
-          )}
-          {hud.wipersOn && (
-            <>
-              <div
-                className="fixed bottom-[-12px] left-[28%] w-2 h-[54vh] bg-slate-950/90 origin-bottom rounded-full"
-                style={{ animation: 'wiperSweep 1.15s ease-in-out infinite' }}
-              />
-              <div
-                className="fixed bottom-[-12px] left-[72%] w-2 h-[54vh] bg-slate-950/90 origin-bottom rounded-full"
-                style={{ animation: 'wiperSweep 1.15s ease-in-out infinite 0.05s' }}
-              />
-            </>
-          )}
+          <div className="w-full h-full opacity-40 bg-[radial-gradient(circle_at_20%_30%,rgba(226,232,240,0.45)_1px,transparent_2px),radial-gradient(circle_at_70%_20%,rgba(226,232,240,0.4)_1.5px,transparent_2.5px),radial-gradient(circle_at_45%_65%,rgba(226,232,240,0.35)_1.5px,transparent_3px)] bg-[length:90px_90px]" />
         </div>
       )}
 

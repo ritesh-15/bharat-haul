@@ -113,6 +113,8 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
   const hornActiveRef = useRef(false);
   const completedRef = useRef(false);
   const hazardAlertCooldownRef = useRef(0);
+  const lastGearRef = useRef(1);
+  const wiperPhaseRef = useRef(0);
   const camPosRef = useRef(new THREE.Vector3());
   const camLookRef = useRef(new THREE.Vector3());
   const tmpVecRef = useRef(new THREE.Vector3());
@@ -539,6 +541,10 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
       }
 
       // Audio updates
+      if (v.gear !== lastGearRef.current) {
+        lastGearRef.current = v.gear;
+        audioEngine.playGearClunk();
+      }
       if (v.brakingHard) {
         audioEngine.playAirBrake();
       }
@@ -591,6 +597,48 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
     }
     if (vr.garland) {
       vr.garland.rotation.z = v.garlandSway;
+    }
+    if (vr.nimbuMirchi) {
+      vr.nimbuMirchi.rotation.z = v.garlandSway * 1.15;
+      vr.nimbuMirchi.rotation.x = v.cabPitch * 2.5 + Math.sin(simClockRef.current * 3.5) * 0.05;
+    }
+    if (vr.ganeshIdol) {
+      const idolBob = Math.max(-0.015, Math.min(0.025, -v.cabBounceY * 0.25));
+      vr.ganeshIdol.position.y = 0.02 + idolBob + Math.sin(simClockRef.current * 4.5) * 0.002;
+      vr.ganeshIdol.rotation.z = v.garlandSway * 0.16;
+    }
+    if (vr.speedNeedle) {
+      const spdFrac = Math.min(1, (Math.abs(v.speedMs) * 3.6) / 120);
+      vr.speedNeedle.rotation.z = ((130 - spdFrac * 260) * Math.PI) / 180;
+    }
+    if (vr.rpmNeedle) {
+      const rpmFrac = Math.max(0, Math.min(1, v.rpm / 3500));
+      vr.rpmNeedle.rotation.z = ((130 - rpmFrac * 260) * Math.PI) / 180;
+    }
+    if (vr.indicatorStalk) {
+      vr.indicatorStalk.rotation.z = indicatorRef.current * 0.34;
+    }
+    if (vr.gearLever) {
+      // H-pattern targets (tilt X forward/back, Z left/right)
+      const g = v.gear;
+      const targetX = g === 0 ? 0 : g === -1 || g === 2 || g === 4 || g === 6 ? 0.28 : -0.28;
+      const targetZ = g === 0 ? 0 : g === 1 || g === 2 ? 0.24 : g === 3 || g === 4 ? 0 : g === 5 || g === 6 ? -0.22 : -0.34;
+      const gLerp = Math.min(1, 14 * dtFrame);
+      vr.gearLever.rotation.x += (targetX - vr.gearLever.rotation.x) * gLerp;
+      vr.gearLever.rotation.z += (targetZ - vr.gearLever.rotation.z) * gLerp;
+    }
+    if (vr.wiperL && vr.wiperR) {
+      let targetWiper = -1.25;
+      if (wipersRef.current) {
+        wiperPhaseRef.current += dtFrame * 4.2;
+        // Smooth sweep arc between parked (-1.25 rad) and vertical (+0.38 rad)
+        targetWiper = -0.435 + Math.sin(wiperPhaseRef.current) * 0.815;
+      } else {
+        wiperPhaseRef.current = -Math.PI * 0.5;
+      }
+      const wLerp = Math.min(1, 12 * dtFrame);
+      vr.wiperL.rotation.z += (targetWiper - vr.wiperL.rotation.z) * wLerp;
+      vr.wiperR.rotation.z += (targetWiper - vr.wiperR.rotation.z) * wLerp;
     }
     if (vr.leftBlinkMats) {
       const intensity = indicatorRef.current === -1 && blinkHighRef.current ? 3.2 : 0;
@@ -694,7 +742,7 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
       const seatRight = truckSpec.id === 'chota_haathi' ? 0.26 : truckSpec.id === 'desi_samrat' ? 0.36 : 0.38;
       camera.position.set(
         v.x + fx * eyeFwd + rx * seatRight + shakeX * 0.45,
-        v.y + eyeH + v.cabBounceY * 0.8 + shakeY * 0.55,
+        v.y + eyeH + v.cabBounceY * 0.55 + shakeY * 0.55,
         v.z + fz * eyeFwd + rz * seatRight
       );
       const lookX = camera.position.x + fx * 28;

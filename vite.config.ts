@@ -10,6 +10,15 @@ export default defineConfig({
   },
   build: {
     target: 'es2020',
-    chunkSizeWarningLimit: 1200,
+    chunkSizeWarningLimit: 900,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          three: ['three'],
+          r3f: ['react', 'react-dom', '@react-three/fiber', '@react-three/drei'],
+          ui: ['lucide-react', 'zustand'],
+        },
+      },
+    },
   },
 });

@@ -729,38 +729,43 @@ export function getPotholeTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Authentic Indian highway yellow-and-black weathered speed breaker stripes. */
+/**
+ * Authentic Indian highway yellow-and-black weathered speed breaker stripes.
+ * Oriented along Y (cylinder height / road width axis) with longitudinal crown shading along X.
+ */
 export function getSpeedBreakerTexture(): THREE.CanvasTexture {
-  return makeTexture('hazard_speed_breaker', 256, 128, (ctx, w, h) => {
+  return makeTexture('hazard_speed_breaker', 256, 256, (ctx, w, h) => {
     const rand = seededRand(99217);
     ctx.fillStyle = '#202328';
     ctx.fillRect(0, 0, w, h);
 
-    // Alternating diagonal yellow / white / dark chevron bars
-    const stripeW = 32;
-    for (let x = -h; x < w + h; x += stripeW * 2) {
+    // Alternating diagonal yellow/dark bars repeating along road-width axis (Y -> cylinder V)
+    const stripeH = 32;
+    for (let y = -w; y < h + w; y += stripeH * 2) {
       ctx.fillStyle = '#facc15';
       ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + stripeW, 0);
-      ctx.lineTo(x + stripeW + h * 0.35, h);
-      ctx.lineTo(x + h * 0.35, h);
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y + 26);
+      ctx.lineTo(w, y + stripeH + 26);
+      ctx.lineTo(0, y + stripeH);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Subtle vertical crown shading so bump pops even under flat light
-    const shade = ctx.createLinearGradient(0, 0, 0, h);
-    shade.addColorStop(0, 'rgba(0,0,0,0.45)');
-    shade.addColorStop(0.5, 'rgba(255,255,255,0.12)');
-    shade.addColorStop(1, 'rgba(0,0,0,0.45)');
+    // Crown highlight running along circumference top/bottom
+    const shade = ctx.createLinearGradient(0, 0, w, 0);
+    shade.addColorStop(0, 'rgba(0,0,0,0.4)');
+    shade.addColorStop(0.25, 'rgba(255,255,255,0.12)');
+    shade.addColorStop(0.5, 'rgba(0,0,0,0.4)');
+    shade.addColorStop(0.75, 'rgba(255,255,255,0.12)');
+    shade.addColorStop(1, 'rgba(0,0,0,0.4)');
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, w, h);
 
     // Tire scuffing / paint wear
-    for (let i = 0; i < 900; i++) {
-      ctx.fillStyle = rand() > 0.35 ? 'rgba(30,30,34,0.28)' : 'rgba(255,255,255,0.1)';
-      ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 3, 2);
+    for (let i = 0; i < 950; i++) {
+      ctx.fillStyle = rand() > 0.35 ? 'rgba(28,28,32,0.28)' : 'rgba(255,255,255,0.08)';
+      ctx.fillRect(rand() * w, rand() * h, 2 + rand() * 3, 2 + rand() * 2);
     }
   });
 }
@@ -840,32 +845,487 @@ export function getContactShadowTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Additive twin-fan headlight light pool projected onto the asphalt ahead of the truck. */
+/**
+ * Smooth twin-oval feathered halogen headlight pool fading to zero alpha at ALL 4 borders
+ * so there is never a hard cutoff line at the bumper or edges during night driving.
+ */
 export function getHeadlightPoolTexture(): THREE.CanvasTexture {
-  return makeTexture('fx_headlight_pool', 256, 256, (ctx, w, h) => {
+  return makeTexture('fx_headlight_pool_v2', 256, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, w, h);
     ctx.globalCompositeOperation = 'lighter';
 
-    const drawFan = (originX: number) => {
-      const grad = ctx.createRadialGradient(originX, h * 0.96, 4, originX, h * 0.45, h * 0.62);
-      grad.addColorStop(0, 'rgba(255, 248, 204, 0.9)');
-      grad.addColorStop(0.32, 'rgba(254, 240, 155, 0.42)');
-      grad.addColorStop(0.7, 'rgba(250, 224, 120, 0.12)');
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    const drawOvalBeam = (cx: number, cy: number, rx: number, ry: number, angle: number, intensity: number) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.scale(rx, ry);
+      const grad = ctx.createRadialGradient(0, 0, 0.04, 0, 0, 1.0);
+      grad.addColorStop(0.0, `rgba(255, 246, 200, ${0.82 * intensity})`);
+      grad.addColorStop(0.28, `rgba(255, 232, 162, ${0.46 * intensity})`);
+      grad.addColorStop(0.58, `rgba(245, 210, 128, ${0.18 * intensity})`);
+      grad.addColorStop(0.84, `rgba(220, 180, 96, ${0.04 * intensity})`);
+      grad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(originX - 10, h * 0.98);
-      ctx.lineTo(originX - 88, 0);
-      ctx.lineTo(originX + 88, 0);
-      ctx.lineTo(originX + 10, h * 0.98);
-      ctx.closePath();
+      ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     };
 
-    drawFan(w * 0.34);
-    drawFan(w * 0.66);
+    // Dual elongated oval beams starting softly past bumper (+Z = bottom edge) and fanning forward (-Z = top edge)
+    drawOvalBeam(w * 0.36, h * 0.54, w * 0.22, h * 0.38, -0.09, 0.92);
+    drawOvalBeam(w * 0.64, h * 0.54, w * 0.22, h * 0.38, 0.09, 0.92);
+    // Soft merged far center throw
+    drawOvalBeam(w * 0.5, h * 0.42, w * 0.28, h * 0.34, 0, 0.42);
+    // Tiny warm bumper apron glow right ahead of twin lenses (still well inside y < h!)
+    drawOvalBeam(w * 0.41, h * 0.8, w * 0.09, h * 0.12, 0, 0.72);
+    drawOvalBeam(w * 0.59, h * 0.8, w * 0.09, h * 0.12, 0, 0.72);
 
     ctx.globalCompositeOperation = 'source-over';
+  });
+}
+
+/** Ornate Indian truck cab door mural: SHUBH LABH, lotus medallion, scrollwork, GOODS CARRIER. */
+export function getDoorMuralTexture(paintHex: string, accentHex: string): THREE.CanvasTexture {
+  return makeTexture(`door_mural_${paintHex}_${accentHex}`, 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = paintHex;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle brushed highlight gradient
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(255,255,255,0.12)');
+    g.addColorStop(0.5, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // Double ornamental border frame
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+    ctx.strokeStyle = '#15803d';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(22, 22, w - 44, h - 44);
+
+    // Center lotus medallion
+    const cx = w / 2;
+    const cy = h / 2 - 4;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a);
+      ctx.fillStyle = i % 2 === 0 ? '#facc15' : '#f97316';
+      ctx.beginPath();
+      ctx.ellipse(0, -30, 10, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#991b1b';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Decorative scrollwork lines
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(32, 62);
+    ctx.quadraticCurveTo(w / 2, 34, w - 32, 62);
+    ctx.moveTo(32, h - 62);
+    ctx.quadraticCurveTo(w / 2, h - 34, w - 32, h - 62);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 26px "Rajdhani", sans-serif';
+    ctx.fillText('SHUBH  •  LABH', cx, 44);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px "Rajdhani", sans-serif';
+    ctx.fillText('GOODS CARRIER', cx, h - 42);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 14px "Inter", sans-serif';
+    ctx.fillText('ALL INDIA', cx, cy);
+  });
+}
+
+/** Painted Indian Taj-arch crown fascia above lorry cabin. */
+export function getCrownMuralTexture(accentHex: string): THREE.CanvasTexture {
+  return makeTexture(`crown_mural_${accentHex}`, 512, 128, (ctx, w, h) => {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#991b1b');
+    grad.addColorStop(0.55, accentHex);
+    grad.addColorStop(1, '#78350f');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Ornate marigold & green scalloped border
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(10, 10, w - 20, 14);
+    ctx.fillRect(10, h - 24, w - 20, 14);
+
+    // Corner stars
+    for (const [sx, sy] of [[38, h / 2], [w - 38, h / 2]]) {
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 34px "Rajdhani", sans-serif';
+    ctx.fillText('ALL INDIA PERMIT', w / 2, h / 2 - 12);
+    ctx.fillStyle = '#fef08a';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 4;
+    ctx.font = 'bold 24px "Rajdhani", sans-serif';
+    ctx.strokeText('• NATIONAL HIGHWAY KING •', w / 2, h / 2 + 22);
+    ctx.fillText('• NATIONAL HIGHWAY KING •', w / 2, h / 2 + 22);
+  });
+}
+
+/** Teak wooden plank cargo body with vertical iron bolt ribs and hand-painted highway diamonds. */
+export function getWoodSlatBodyTexture(accentHex: string): THREE.CanvasTexture {
+  return makeTexture(`wood_slat_${accentHex}`, 512, 256, (ctx, w, h) => {
+    const rand = seededRand(hashKey(`wood_${accentHex}`));
+    ctx.fillStyle = '#7c3f1c';
+    ctx.fillRect(0, 0, w, h);
+
+    // Horizontal teak planks
+    const plankH = 28;
+    for (let y = 0; y < h; y += plankH) {
+      const shade = Math.floor((rand() - 0.5) * 26);
+      ctx.fillStyle = `rgb(${132 + shade}, ${68 + Math.floor(shade * 0.5)}, ${28 + Math.floor(shade * 0.3)})`;
+      ctx.fillRect(0, y + 1, w, plankH - 2);
+      ctx.fillStyle = 'rgba(20,10,4,0.65)';
+      ctx.fillRect(0, y, w, 2);
+    }
+
+    // Center painted tricolor / diamond belt
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(0, 96, w, 34);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(0, 130, w, 24);
+    for (let x = 24; x < w; x += 64) {
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.moveTo(x, 100);
+      ctx.lineTo(x + 20, 113);
+      ctx.lineTo(x, 126);
+      ctx.lineTo(x - 20, 113);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(x, 113, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Vertical steel reinforcement ribs + bolt heads
+    for (let x = 0; x <= w; x += 64) {
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(x - 3, 0, 6, h);
+      for (let by = 16; by < h; by += 36) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(x, by, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+}
+
+/** Rubber mudflap with yellow reflective warning chevron & KEEP DISTANCE text. */
+export function getMudflapTexture(): THREE.CanvasTexture {
+  return makeTexture('truck_mudflap', 128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    // Chevron stripe at bottom
+    for (let x = -20; x < w + 20; x += 26) {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(x, h - 32);
+      ctx.lineTo(x + 12, h - 32);
+      ctx.lineTo(x + 22, h - 8);
+      ctx.lineTo(x + 10, h - 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 20px "Rajdhani", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KEEP', w / 2, 34);
+    ctx.fillText('DISTANCE', w / 2, 58);
+  });
+}
+
+/** Red & black diamond hazardous material placard: FLAMMABLE 3 • UN 1203. */
+export function getHazardPlacardTexture(): THREE.CanvasTexture {
+  return makeTexture('hazard_placard_flam3', 128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(-44, -44, 88, 88);
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(-40, -40, 80, 80);
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px "Inter", sans-serif';
+    ctx.fillText('FLAMMABLE', w / 2, 52);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 16px "JetBrains Mono", monospace';
+    ctx.fillText('UN 1203', w / 2, 72);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px "Rajdhani", sans-serif';
+    ctx.fillText('3', w / 2, 96);
+  });
+}
+
+/** Brushed stainless tanker barrel stripe decal. */
+export function getTankerSideTexture(): THREE.CanvasTexture {
+  return makeTexture('tanker_side_band', 512, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, 14, w, 20);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(0, h - 34, w, 20);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 34px "Rajdhani", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('BHARAT PETROLEUM EXPRESS • FLAMMABLE LIQUID', w / 2, h / 2);
+  });
+}
+
+/** Corrugated shipping container side panel with BHARAT LOGISTICS markings. */
+export function getContainerSideTexture(): THREE.CanvasTexture {
+  return makeTexture('container_side_bharat', 512, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(0, 0, w, h);
+    // Vertical steel corrugation ribs
+    for (let x = 0; x < w; x += 14) {
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(x, 0, 5, h);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(x + 6, 0, 4, h);
+    }
+    // High-contrast gold banner strip
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(0, 96, w, 62);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 40px "Rajdhani", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('BHARAT LOGISTICS', w / 2, 121);
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 16px "Inter", sans-serif';
+    ctx.fillText('ALL INDIA CONTAINER FREIGHT • 5530 SERIES', w / 2, 146);
+    // Bottom white-red safety conspicuity tape
+    for (let x = 0; x < w; x += 36) {
+      ctx.fillStyle = x % 72 === 0 ? '#dc2626' : '#f8fafc';
+      ctx.fillRect(x, h - 14, 36, 10);
+    }
+  });
+}
+
+/** Blue woven HDPE tarpaulin texture with crisscrossing yellow nylon lashing ropes. */
+export function getTarpaulinTexture(): THREE.CanvasTexture {
+  return makeTexture('cargo_tarpaulin_blue', 256, 256, (ctx, w, h) => {
+    const rand = seededRand(618033);
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(0, 0, w, h);
+    // Subtle HDPE weave
+    for (let i = 0; i < w; i += 4) {
+      ctx.fillStyle = i % 8 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+      ctx.fillRect(i, 0, 2, h);
+      ctx.fillRect(0, i, w, 2);
+    }
+    // Soft fabric folds
+    for (let f = 0; f < 10; f++) {
+      const fx = rand() * w;
+      const g = ctx.createLinearGradient(fx - 20, 0, fx + 20, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.5, 'rgba(0,0,0,0.22)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(fx - 20, 0, 40, h);
+    }
+    // Crisscrossing yellow lashing ropes
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 4;
+    for (let i = -w; i < w * 2; i += 64) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + h, h);
+      ctx.moveTo(i, h);
+      ctx.lineTo(i + h, 0);
+      ctx.stroke();
+    }
+  });
+}
+
+/** Painted Indian commercial wheel hub cap face with 8 steel lug nuts & star ring. */
+export function getWheelHubTexture(): THREE.CanvasTexture {
+  return makeTexture('truck_wheel_hub', 128, 128, (ctx, w, h) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, 0, w, h);
+
+    // Outer recessed rim dish
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Painted saffron star ring
+    ctx.strokeStyle = '#ea580c';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 8 steel lug nuts
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * 28, cy + Math.sin(a) * 28, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * 28, cy + Math.sin(a) * 28, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Center axle grease cap
+    ctx.fillStyle = '#b45309';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+}
+
+function drawAnalogGauge(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  maxVal: number,
+  step: number,
+  redlineStart: number,
+  label: string,
+  unit: string
+) {
+  const cx = w / 2;
+  const cy = h / 2;
+  const r = w * 0.44;
+  ctx.fillStyle = '#090e1a';
+  ctx.beginPath();
+  ctx.arc(cx, cy, w * 0.49, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer chrome bezel ring
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Scale spans 140° -> 400° clockwise (matches needle 130° -> -130°!)
+  const startRad = (140 * Math.PI) / 180;
+  const sweepRad = (260 * Math.PI) / 180;
+
+  // Background amber/sky arc
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 6, startRad, startRad + sweepRad);
+  ctx.stroke();
+
+  // Redline warning arc
+  const redFrac = redlineStart / maxVal;
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 6, startRad + sweepRad * redFrac, startRad + sweepRad);
+  ctx.stroke();
+
+  // Tick marks & numerals
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let v = 0; v <= maxVal; v += step / 2) {
+    const frac = v / maxVal;
+    const a = startRad + frac * sweepRad;
+    const isMajor = v % step === 0;
+    const r0 = r - (isMajor ? 18 : 12);
+    const r1 = r - 2;
+    ctx.strokeStyle = v >= redlineStart ? '#f87171' : isMajor ? '#fef08a' : '#94a3b8';
+    ctx.lineWidth = isMajor ? 3 : 1.8;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.stroke();
+
+    if (isMajor) {
+      ctx.fillStyle = v >= redlineStart ? '#fca5a5' : '#f8fafc';
+      ctx.font = 'bold 20px "JetBrains Mono", monospace';
+      const tx = cx + Math.cos(a) * (r - 36);
+      const ty = cy + Math.sin(a) * (r - 36);
+      ctx.fillText(String(v), tx, ty);
+    }
+  }
+
+  ctx.fillStyle = '#f59e0b';
+  ctx.font = 'bold 18px "Rajdhani", sans-serif';
+  ctx.fillText(label, cx, cy + 36);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 13px "JetBrains Mono", monospace';
+  ctx.fillText(unit, cx, cy + 56);
+}
+
+/** Analog cockpit Speedometer dial texture (0–120 KM/H, arc 140°→400°). */
+export function getSpeedGaugeTexture(): THREE.CanvasTexture {
+  return makeTexture('cabin_gauge_speed', 256, 256, (ctx, w, h) => {
+    drawAnalogGauge(ctx, w, h, 120, 20, 80, 'SPEED', 'KM/H');
+  });
+}
+
+/** Analog cockpit Tachometer dial texture (0–35 ×100 RPM, arc 140°→400°). */
+export function getRpmGaugeTexture(): THREE.CanvasTexture {
+  return makeTexture('cabin_gauge_rpm', 256, 256, (ctx, w, h) => {
+    drawAnalogGauge(ctx, w, h, 35, 5, 28, 'TACH', '×100 RPM');
   });
 }
