@@ -142,6 +142,8 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
     accumulatorRef.current = 0;
     hudTimerRef.current = 0;
     hazardAlertCooldownRef.current = 0;
+    lastGearRef.current = 1;
+    wiperPhaseRef.current = -Math.PI * 0.5;
     completedRef.current = false;
 
     const v = vehicleRef.current;
@@ -228,15 +230,16 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
 
       if (e.repeat) return;
 
-      if (code === 'KeyC') {
+      const lk = e.key ? e.key.toLowerCase() : '';
+      if (code === 'KeyC' || lk === 'c') {
         cycleCamera();
-      } else if (code === 'KeyL') {
+      } else if (code === 'KeyL' || lk === 'l') {
         toggleLights();
-      } else if (code === 'KeyV') {
+      } else if (code === 'KeyV' || lk === 'v') {
         toggleWipers();
-      } else if (code === 'KeyQ') {
+      } else if (code === 'KeyQ' || lk === 'q') {
         indicatorRef.current = indicatorRef.current === -1 ? 0 : -1;
-      } else if (code === 'KeyE') {
+      } else if (code === 'KeyE' || lk === 'e') {
         indicatorRef.current = indicatorRef.current === 1 ? 0 : 1;
       } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
         if (store.settings.transmission === 'manual') {
@@ -246,7 +249,7 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
         if (store.settings.transmission === 'manual') {
           vehicleRef.current.gear = Math.max(-1, vehicleRef.current.gear - 1);
         }
-      } else if (code === 'KeyR') {
+      } else if (code === 'KeyR' || lk === 'r') {
         liveInputState.requestRefuel = true;
       }
     };

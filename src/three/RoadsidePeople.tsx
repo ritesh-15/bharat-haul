@@ -116,15 +116,15 @@ export const RoadsidePeople: React.FC<RoadsidePeopleProps> = ({ spline, focusRef
     for (const lm of spline.route.landmarks) {
       const s = lm.ratio * spline.totalLength;
       if (lm.type === 'dhaba') {
-        // Chai-stall patrons & cook standing cleanly on the front dirt apron outside the dhaba wall
-        addPerson(s - 5.2, -(half + 2.8), Math.PI * 0.35, 'dhaba');
-        addPerson(s - 2.4, -(half + 3.6), -Math.PI * 0.25, 'dhaba');
-        addPerson(s + 1.6, -(half + 2.5), Math.PI * 0.6, 'dhaba');
-        addPerson(s + 4.5, -(half + 3.2), Math.PI * 0.5, 'dhaba');
+        // Chai-stall patrons & cook standing cleanly on the front apron outside awning posts (-half - 4.6)
+        addPerson(s - 5.4, -(half + 2.7), Math.PI * 0.35, 'dhaba');
+        addPerson(s - 2.4, -(half + 3.8), -Math.PI * 0.25, 'dhaba');
+        addPerson(s + 1.8, -(half + 2.9), Math.PI * 0.6, 'dhaba');
+        addPerson(s + 5.2, -(half + 4.1), Math.PI * 0.5, 'dhaba');
       } else if (lm.type === 'fuel') {
-        // Fuel pump attendants near dispensers
-        addPerson(s - 3.6, -(half + 4.8), Math.PI * 0.5, 'fuel');
-        addPerson(s + 3.6, -(half + 4.8), Math.PI * 0.5, 'fuel');
+        // Fuel pump attendants beside outward pump islands (-half - 9.2)
+        addPerson(s - 5.0, -(half + 7.6), Math.PI * 0.5, 'fuel');
+        addPerson(s + 5.0, -(half + 7.6), Math.PI * 0.5, 'fuel');
       } else if (lm.type === 'toll') {
         // Toll plaza attendant standing safely by left outer pillar
         addPerson(s + 1.2, -(half + 1.6), Math.PI * 0.5, 'toll');

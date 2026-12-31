@@ -92,8 +92,18 @@ export const CabinInterior: React.FC<CabinInteriorProps> = ({
     wiperBladeGeo.translate(0, 0.22, 0);
 
     const needleMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
-    const darkTrimMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.78 });
-    const headlinerMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.92 });
+    const darkTrimMat = new THREE.MeshStandardMaterial({
+      color: '#2d3748',
+      roughness: 0.72,
+      emissive: '#1e293b',
+      emissiveIntensity: 0.24,
+    });
+    const headlinerMat = new THREE.MeshStandardMaterial({
+      color: '#4b453e',
+      roughness: 0.88,
+      emissive: '#1e1b18',
+      emissiveIntensity: lowVisibility ? 0.42 : 0.28,
+    });
     const chromeMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.22 });
     const brassMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', metalness: 0.82, roughness: 0.25 });
 
@@ -124,8 +134,8 @@ export const CabinInterior: React.FC<CabinInteriorProps> = ({
 
   const garlandCount = 13;
   const garlandSpan = isMini ? 1.24 : 1.72;
-  const gaugeY = 0.245;
-  const gaugeZ = 0.095;
+  const gaugeY = 0.24;
+  const gaugeZ = 0.105;
   const gaugeSep = isMini ? 0.115 : 0.138;
   const gaugeR = isMini ? 0.072 : 0.084;
 
@@ -310,9 +320,9 @@ export const CabinInterior: React.FC<CabinInteriorProps> = ({
         <meshStandardMaterial color={accentColor} roughness={0.38} emissive={accentColor} emissiveIntensity={lowVisibility ? 0.55 : 0.18} />
       </mesh>
 
-      {/* Recessed instrument gauge binnacle */}
-      <mesh position={[dim.wheelX, 0.24, 0.06]} rotation={[-0.24, 0, 0]} material={res.darkTrimMat}>
-        <boxGeometry args={[gaugeSep * 2 + 0.22, 0.2, 0.1]} />
+      {/* Recessed instrument gauge binnacle (pushed cleanly behind dial faces so needles stay crisp!) */}
+      <mesh position={[dim.wheelX, 0.235, 0.032]} rotation={[-0.24, 0, 0]} material={res.darkTrimMat}>
+        <boxGeometry args={[gaugeSep * 2 + 0.21, 0.175, 0.055]} />
       </mesh>
 
       {/* Live Textured Speedometer Dial + 3D Rotating Red Needle */}
@@ -420,8 +430,9 @@ export const CabinInterior: React.FC<CabinInteriorProps> = ({
           <mesh position={[0.065, 0, 0]} rotation={[0, 0, Math.PI / 2]} material={res.darkTrimMat}>
             <cylinderGeometry args={[0.009, 0.012, 0.13, 6]} />
           </mesh>
-          <mesh position={[0.13, 0, 0]} material={res.brassMat}>
-            <sphereGeometry args={[0.014, 6, 6]} />
+          <mesh position={[0.13, 0, 0]}>
+            <sphereGeometry args={[0.017, 6, 6]} />
+            <meshStandardMaterial color="#f8fafc" emissive="#e2e8f0" emissiveIntensity={0.35} roughness={0.3} />
           </mesh>
         </group>
 

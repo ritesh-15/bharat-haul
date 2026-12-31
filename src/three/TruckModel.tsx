@@ -860,8 +860,8 @@ export const TruckModel: React.FC<TruckModelProps> = ({
               </mesh>
             ))}
             {[-1.18, 1.18].map((fx, i) => (
-              <mesh key={`rf_${i}`} position={[fx, 1.08, 2.35]}>
-                <boxGeometry args={[0.56, 0.12, 2.55]} />
+              <mesh key={`rf_${i}`} position={[fx, 1.13, 2.35]}>
+                <boxGeometry args={[0.56, 0.1, 2.55]} />
                 <meshStandardMaterial color="#1e293b" roughness={0.65} />
               </mesh>
             ))}
@@ -1063,47 +1063,47 @@ export const TruckModel: React.FC<TruckModelProps> = ({
                 <sphereGeometry args={[1.15, 20, 14]} />
                 <meshStandardMaterial color="#cbd5e1" roughness={0.28} metalness={0.72} />
               </mesh>
-              {/* Tanker side branding stripe decals */}
-              {[-1.17, 1.17].map((sx, i) => (
-                <mesh key={`tb_${i}`} position={[sx, 2.38, 3.6]} rotation={[0, sx > 0 ? Math.PI / 2 : -Math.PI / 2, 0]}>
-                  <planeGeometry args={[5.8, 0.65]} />
+              {/* Tanker side branding stripe decals (shifted forward of rear hazard diamond) */}
+              {[-1.175, 1.175].map((sx, i) => (
+                <mesh key={`tb_${i}`} position={[sx, 2.38, 2.75]} rotation={[0, sx > 0 ? Math.PI / 2 : -Math.PI / 2, 0]}>
+                  <planeGeometry args={[3.9, 0.62]} />
                   <meshStandardMaterial map={tankerTex} roughness={0.35} />
                 </mesh>
               ))}
-              {/* FLAMMABLE 3 UN 1203 diamond placards */}
-              {[-1.18, 1.18].map((sx, i) => (
-                <mesh key={`fp_${i}`} position={[sx, 2.38, 1.3]} rotation={[0, sx > 0 ? Math.PI / 2 : -Math.PI / 2, 0]}>
-                  <planeGeometry args={[0.76, 0.76]} />
+              {/* FLAMMABLE 3 UN 1203 diamond placards (positioned cleanly aft of lettering!) */}
+              {[-1.185, 1.185].map((sx, i) => (
+                <mesh key={`fp_${i}`} position={[sx, 2.36, 5.55]} rotation={[0, sx > 0 ? Math.PI / 2 : -Math.PI / 2, 0]}>
+                  <planeGeometry args={[0.82, 0.82]} />
                   <meshStandardMaterial map={hazardTex} transparent roughness={0.4} />
                 </mesh>
               ))}
               {[1.1, 2.75, 4.45, 6.1].map((bz, bi) => (
                 <mesh key={bi} position={[0, 2.38, bz]} rotation={[Math.PI / 2, 0, 0]}>
-                  <cylinderGeometry args={[1.17, 1.17, 0.24, 24]} />
+                  <cylinderGeometry args={[1.19, 1.19, 0.24, 24]} />
                   <meshStandardMaterial color={bi === 1 || bi === 2 ? '#f59e0b' : '#b91c1c'} roughness={0.4} metalness={0.35} />
                 </mesh>
               ))}
               {/* Top safety walkway & manhole valves */}
-              <mesh position={[0, 3.55, 3.6]}>
+              <mesh position={[0, 3.56, 3.6]}>
                 <boxGeometry args={[0.52, 0.08, 6.2]} />
                 <meshStandardMaterial color="#334155" roughness={0.75} metalness={0.5} />
               </mesh>
               {[1.9, 3.6, 5.3].map((vz, vi) => (
-                <mesh key={vi} position={[0, 3.65, vz]}>
+                <mesh key={vi} position={[0, 3.66, vz]}>
                   <cylinderGeometry args={[0.24, 0.24, 0.18, 12]} />
                   <meshStandardMaterial color="#f59e0b" roughness={0.35} metalness={0.5} />
                 </mesh>
               ))}
-              {/* Vertical chrome rear access ladder */}
-              {[-0.2, 0.2].map((lx, i) => (
-                <mesh key={`lr_${i}`} position={[lx, 2.25, 7.64]}>
-                  <cylinderGeometry args={[0.025, 0.025, 2.45, 6]} />
+              {/* Vertical chrome rear access ladder mounted on outer right edge (zero slogan board overlap!) */}
+              {[0.88, 1.16].map((lx, i) => (
+                <mesh key={`lr_${i}`} position={[lx, 2.28, 7.68]}>
+                  <cylinderGeometry args={[0.022, 0.022, 2.48, 6]} />
                   <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.2} />
                 </mesh>
               ))}
               {[1.3, 1.75, 2.2, 2.65, 3.1].map((ry, i) => (
-                <mesh key={`rg_${i}`} position={[0, ry, 7.64]} rotation={[0, 0, Math.PI / 2]}>
-                  <cylinderGeometry args={[0.018, 0.018, 0.42, 6]} />
+                <mesh key={`rg_${i}`} position={[1.02, ry, 7.68]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[0.016, 0.016, 0.3, 6]} />
                   <meshStandardMaterial color="#cbd5e1" metalness={0.9} roughness={0.2} />
                 </mesh>
               ))}
@@ -1130,11 +1130,11 @@ export const TruckModel: React.FC<TruckModelProps> = ({
               ))}
             </group>
           )}
-          {/* Trailer rear mudguard fenders & painted mudflaps */}
+          {/* Trailer rear mudguard fenders & painted mudflaps (raised to y=1.13 for crisp tire clearance!) */}
           {[-1.2, 1.2].map((fx, i) => (
             <React.Fragment key={`tf_${i}`}>
-              <mesh position={[fx, 1.06, 5.68]}>
-                <boxGeometry args={[0.52, 0.12, 2.65]} />
+              <mesh position={[fx, 1.13, 5.68]}>
+                <boxGeometry args={[0.52, 0.1, 2.65]} />
                 <meshStandardMaterial color="#1e293b" roughness={0.7} />
               </mesh>
               <mesh position={[fx, 0.52, 7.1]}>
@@ -1143,9 +1143,11 @@ export const TruckModel: React.FC<TruckModelProps> = ({
               </mesh>
             </React.Fragment>
           ))}
-          {/* Trailer rear slogan board with warm backlight */}
-          <mesh position={[0, 2.32, cargoVisual === 'tanker' ? 7.66 : 7.39]}>
-            <planeGeometry args={[2.32, 1.18]} />
+          {/* Trailer rear slogan board with warm backlight (shifted clear of tanker right-edge ladder) */}
+          <mesh
+            position={[cargoVisual === 'tanker' ? -0.18 : 0, 2.32, cargoVisual === 'tanker' ? 7.66 : 7.39]}
+          >
+            <planeGeometry args={[cargoVisual === 'tanker' ? 1.82 : 2.32, cargoVisual === 'tanker' ? 0.98 : 1.18]} />
             <meshStandardMaterial
               map={sloganTex}
               roughness={0.5}

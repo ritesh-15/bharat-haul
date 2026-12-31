@@ -1106,20 +1106,23 @@ export function getHazardPlacardTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Brushed stainless tanker barrel stripe decal. */
+/** Brushed stainless tanker barrel stripe decal with crisp non-clipped lettering. */
 export function getTankerSideTexture(): THREE.CanvasTexture {
-  return makeTexture('tanker_side_band', 512, 128, (ctx, w, h) => {
+  return makeTexture('tanker_side_band_v2', 512, 128, (ctx, w, h) => {
     ctx.fillStyle = '#e2e8f0';
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#b91c1c';
-    ctx.fillRect(0, 14, w, 20);
+    ctx.fillRect(0, 10, w, 18);
     ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(0, h - 34, w, 20);
+    ctx.fillRect(0, h - 28, w, 18);
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 34px "Rajdhani", sans-serif';
+    ctx.font = 'bold 28px "Rajdhani", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('BHARAT PETROLEUM EXPRESS • FLAMMABLE LIQUID', w / 2, h / 2);
+    ctx.fillText('BHARAT PETROLEUM EXPRESS', w / 2, h / 2 - 8);
+    ctx.fillStyle = '#991b1b';
+    ctx.font = 'bold 17px "Inter", sans-serif';
+    ctx.fillText('HIGHLY FLAMMABLE LIQUID', w / 2, h / 2 + 18);
   });
 }
 
@@ -1327,5 +1330,474 @@ export function getSpeedGaugeTexture(): THREE.CanvasTexture {
 export function getRpmGaugeTexture(): THREE.CanvasTexture {
   return makeTexture('cabin_gauge_rpm', 256, 256, (ctx, w, h) => {
     drawAnalogGauge(ctx, w, h, 35, 5, 28, 'TACH', '×100 RPM');
+  });
+}
+
+// ======================= SPRINT 3: STOPS & BIOME BUILDINGS =======================
+
+/** IndianOil / BPCL-inspired royal-blue & saffron petrol pump canopy fascia. */
+export function getFuelFasciaTexture(label: string): THREE.CanvasTexture {
+  return makeTexture(`fuel_fascia_v2_${label}`, 512, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#0f3d91';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ff6b00';
+    ctx.fillRect(0, 0, w, 34);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 34, w, 10);
+    ctx.fillStyle = '#ff6b00';
+    ctx.fillRect(0, h - 10, w, 10);
+
+    // Emblem badge
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(62, 76, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff6b00';
+    ctx.beginPath();
+    ctx.arc(62, 76, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f3d91';
+    ctx.font = 'bold 14px "Rajdhani", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('BO', 62, 77);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 18px "Inter", sans-serif';
+    ctx.fillText('BHARAT OIL • 24×7 HIGHWAY DIESEL & REST BAY', w / 2 + 12, 17);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 38px "Rajdhani", sans-serif';
+    ctx.fillText(label.toUpperCase(), w / 2 + 30, 79);
+  });
+}
+
+/** Illuminated LED highway fuel price totem board. */
+export function getFuelPriceBoardTexture(): THREE.CanvasTexture {
+  return makeTexture('fuel_price_totem', 256, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#0c1f4a';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#ff6b00';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+
+    ctx.fillStyle = '#ff6b00';
+    ctx.fillRect(10, 10, w - 20, 88);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 38px "Rajdhani", sans-serif';
+    ctx.fillText('BHARAT OIL', w / 2, 42);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 18px "Inter", sans-serif';
+    ctx.fillText('OPEN 24 HOURS', w / 2, 74);
+
+    const rows: Array<[string, string, string]> = [
+      ['DIESEL', '₹94.60', '#38bdf8'],
+      ['PETROL', '₹104.20', '#4ade80'],
+      ['CNG', '₹76.50', '#facc15'],
+    ];
+    rows.forEach(([fuel, price, col], idx) => {
+      const y = 148 + idx * 102;
+      ctx.fillStyle = '#090f1d';
+      ctx.fillRect(22, y - 34, w - 44, 72);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(22, y - 34, w - 44, 72);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 20px "Rajdhani", sans-serif';
+      ctx.fillText(fuel, 34, y + 2);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = col;
+      ctx.font = 'bold 30px "JetBrains Mono", monospace';
+      ctx.fillText(price, w - 32, y + 3);
+    });
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 18px "Inter", sans-serif';
+    ctx.fillText('AIR • WATER • RESTROOM', w / 2, 460);
+  });
+}
+
+/** Soft warm canopy ground glow pool decal (additive, zero dynamic PointLights!). */
+export function getFuelGlowPoolTexture(): THREE.CanvasTexture {
+  return makeTexture('fuel_glow_pool', 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+    const g = ctx.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w * 0.48);
+    g.addColorStop(0.0, 'rgba(255, 240, 190, 0.85)');
+    g.addColorStop(0.45, 'rgba(255, 224, 150, 0.35)');
+    g.addColorStop(0.8, 'rgba(245, 190, 95, 0.08)');
+    g.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  });
+}
+
+/** Painted colorful Indian roadside dhaba front facade with menu arch & windows. */
+export function getDhabaFacadeTexture(label: string): THREE.CanvasTexture {
+  return makeTexture(`dhaba_facade_${label}`, 512, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#fde68a';
+    ctx.fillRect(0, 0, w, h);
+    // Lower terracotta dado band
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(0, h - 78, w, 78);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(0, h - 86, w, 8);
+    // Arched entrance & windows
+    [90, w / 2, w - 90].forEach((ax, i) => {
+      ctx.fillStyle = i === 1 ? '#451a03' : '#1e293b';
+      ctx.fillRect(ax - 44, 118, 88, i === 1 ? 138 : 68);
+      ctx.beginPath();
+      ctx.arc(ax, 118, 44, Math.PI, 0);
+      ctx.fill();
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(ax - 44, 118, 88, i === 1 ? 138 : 68);
+    });
+    // Top painted signboard band
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(16, 12, w - 32, 62);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(18, 14, w - 36, 58);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 30px "Rajdhani", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label.toUpperCase(), w / 2, 34);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px "Inter", sans-serif';
+    ctx.fillText('HOT CHAI • TANDOORI PARATHA • DAL MAKHANI • CHARPAI REST', w / 2, 58);
+  });
+}
+
+/** Corrugated logistics warehouse siding with illuminated dock bay doors for Point A / B depots. */
+export function getWarehouseFacadeTexture(isDest: boolean): THREE.CanvasTexture {
+  return makeTexture(`warehouse_facade_${isDest}`, 512, 256, (ctx, w, h) => {
+    ctx.fillStyle = isDest ? '#1e293b' : '#334155';
+    ctx.fillRect(0, 0, w, h);
+    // Vertical corrugated siding ribs
+    for (let x = 0; x < w; x += 16) {
+      ctx.fillStyle = x % 32 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.14)';
+      ctx.fillRect(x, 0, 8, h);
+    }
+    // Top fascia accent strip
+    ctx.fillStyle = isDest ? '#059669' : '#d97706';
+    ctx.fillRect(0, 0, w, 34);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 20px "Rajdhani", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      isDest ? 'BHARAT LOGISTICS • RECEIVING & UNLOADING DOCK' : 'BHARAT FREIGHT • DISPATCH WAREHOUSE',
+      w / 2,
+      17
+    );
+    // 4 roll-up dock bay doors
+    for (let b = 0; b < 4; b++) {
+      const bx = 34 + b * 118;
+      ctx.fillStyle = b % 2 === 0 ? '#475569' : '#64748b';
+      ctx.fillRect(bx, 118, 92, 138);
+      for (let ry = 132; ry < 252; ry += 14) {
+        ctx.fillStyle = 'rgba(15,23,42,0.45)';
+        ctx.fillRect(bx, ry, 92, 3);
+      }
+      // Yellow/black bumper bollards + warm dock light
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(bx - 4, 210, 8, 46);
+      ctx.fillRect(bx + 88, 210, 8, 46);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(bx + 30, 102, 32, 8);
+    }
+  });
+}
+
+function drawHouseFacade(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  wallHex: string,
+  trimHex: string,
+  winHex: string,
+  seed: number,
+  cols = 3,
+  rows = 2
+) {
+  const rand = seededRand(seed);
+  ctx.fillStyle = wallHex;
+  ctx.fillRect(0, 0, w, h);
+  // Weathering plaster mottling
+  for (let i = 0; i < 480; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(rand() * w, rand() * h, 4 + rand() * 14, 4 + rand() * 12);
+  }
+  ctx.fillStyle = trimHex;
+  ctx.fillRect(0, 0, w, 14);
+  ctx.fillRect(0, h - 22, w, 22);
+
+  const cellW = w / cols;
+  const cellH = (h - 52) / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const wx = c * cellW + cellW * 0.25;
+      const wy = 24 + r * cellH + cellH * 0.16;
+      const ww = cellW * 0.5;
+      const wh = cellH * 0.56;
+      ctx.fillStyle = winHex;
+      ctx.fillRect(wx, wy, ww, wh);
+      ctx.strokeStyle = trimHex;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(wx, wy, ww, wh);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(wx + ww * 0.48, wy, 3, wh);
+    }
+  }
+}
+
+export function getBrickHouseTexture(): THREE.CanvasTexture {
+  return makeTexture('biome_brick_house', 256, 256, (ctx, w, h) => {
+    const rand = seededRand(30121);
+    ctx.fillStyle = '#9a432a';
+    ctx.fillRect(0, 0, w, h);
+    // Brick masonry rows
+    for (let y = 0; y < h; y += 16) {
+      const off = (y / 16) % 2 === 0 ? 0 : 16;
+      for (let x = -16; x < w; x += 32) {
+        const s = Math.floor((rand() - 0.5) * 32);
+        ctx.fillStyle = `rgb(${156 + s},${72 + Math.floor(s * 0.4)},${46 + Math.floor(s * 0.3)})`;
+        ctx.fillRect(x + off + 1, y + 1, 30, 14);
+      }
+    }
+    drawHouseFacade(ctx, w, h, 'rgba(154,67,42,0.2)', '#e5e7eb', '#1e293b', 30122, 2, 1);
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(w * 0.36, h - 102, w * 0.28, 102);
+  });
+}
+
+export function getWhitewashHouseTexture(): THREE.CanvasTexture {
+  return makeTexture('biome_whitewash_house', 256, 256, (ctx, w, h) => {
+    drawHouseFacade(ctx, w, h, '#e7e2d3', '#0ea5e9', '#1e293b', 30123, 2, 2);
+  });
+}
+
+export function getLateriteHouseTexture(): THREE.CanvasTexture {
+  return makeTexture('biome_laterite_house', 256, 256, (ctx, w, h) => {
+    drawHouseFacade(ctx, w, h, '#8a4c3a', '#f1e4c9', '#1f2937', 30124, 2, 2);
+  });
+}
+
+export function getHaveliFacadeTexture(): THREE.CanvasTexture {
+  return makeTexture('biome_jaipur_haveli', 256, 256, (ctx, w, h) => {
+    // Iconic Jaipur pink sandstone facade with cream jharokha arches
+    ctx.fillStyle = '#d4746b';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 3; c++) {
+        const ax = 42 + c * 86;
+        const ay = 78 + r * 114;
+        ctx.fillStyle = '#3b1d1e';
+        ctx.fillRect(ax - 24, ay - 22, 48, 56);
+        ctx.beginPath();
+        ctx.arc(ax, ay - 22, 24, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(ax - 26, ay - 24, 52, 60);
+      }
+    }
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(0, 12, w, 8);
+    ctx.fillRect(0, 126, w, 6);
+  });
+}
+
+export function getApartmentFacadeTexture(): THREE.CanvasTexture {
+  return makeTexture('biome_ncr_apartment', 256, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, 0, w, h);
+    const cols = 4;
+    const rows = 9;
+    const cw = w / cols;
+    const ch = h / rows;
+    const rand = seededRand(8812);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const lit = rand() > 0.65;
+        ctx.fillStyle = lit ? '#fef08a' : '#1e3a5f';
+        ctx.fillRect(c * cw + 8, r * ch + 10, cw - 16, ch - 18);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(c * cw + 6, r * ch + ch - 10, cw - 12, 4);
+      }
+    }
+  });
+}
+
+export function getLadakhiHouseTexture(): THREE.CanvasTexture {
+  return makeTexture('biome_ladakhi_house', 256, 256, (ctx, w, h) => {
+    // Whitewashed mud-brick wall with dark maroon parapet band & tapered black window frames
+    ctx.fillStyle = '#edeae1';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(0, 0, w, 28);
+    ctx.fillStyle = '#3f2e21';
+    ctx.fillRect(0, 28, w, 8);
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 3; c++) {
+        const wx = 42 + c * 86;
+        const wy = 92 + r * 92;
+        ctx.fillStyle = '#1c1917';
+        ctx.beginPath();
+        ctx.moveTo(wx - 24, wy + 24);
+        ctx.lineTo(wx + 24, wy + 24);
+        ctx.lineTo(wx + 18, wy - 20);
+        ctx.lineTo(wx - 18, wy - 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(wx - 12, wy - 10, 24, 26);
+      }
+    }
+  });
+}
+
+/** Vertically tiling cascading Sahyadri monsoon waterfall texture (scroll `tex.offset.y`!). */
+export function getWaterfallTexture(): THREE.CanvasTexture {
+  return makeTexture(
+    'biome_waterfall',
+    128,
+    256,
+    (ctx, w, h) => {
+      const rand = seededRand(90991);
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 65; i++) {
+        const x = rand() * w;
+        const sw = 4 + rand() * 14;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(240,249,255,0.72)' : 'rgba(186,230,253,0.45)';
+        ctx.fillRect(x, 0, sw, h);
+      }
+      for (let f = 0; f < 160; f++) {
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.fillRect(rand() * w, rand() * h, 4 + rand() * 10, 10 + rand() * 24);
+      }
+    },
+    { repeatX: 1, repeatY: 2 }
+  );
+}
+
+/** 5-color Tibetan prayer flag string with transparent gaps between pennants. */
+export function getPrayerFlagTexture(): THREE.CanvasTexture {
+  return makeTexture('biome_prayer_flags', 512, 64, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#3f3f46';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 6);
+    ctx.lineTo(w, 6);
+    ctx.stroke();
+
+    const cols = ['#2563eb', '#f8fafc', '#dc2626', '#16a34a', '#facc15'];
+    for (let i = 0; i < 10; i++) {
+      const x = 8 + i * 50;
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.fillRect(x, 8, 38, h - 14);
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 1.5;
+      for (let ly = 18; ly < h - 12; ly += 8) {
+        ctx.beginPath();
+        ctx.moveTo(x + 5, ly);
+        ctx.lineTo(x + 33, ly);
+        ctx.stroke();
+      }
+    }
+  });
+}
+
+/** Iconic yellow curved Border Roads Organisation (BRO) Himalayan highway slogan board. */
+export function getBroBoardTexture(quote: string): THREE.CanvasTexture {
+  return makeTexture(`bro_board_${quote}`, 512, 160, (ctx, w, h) => {
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(16, 16, w - 32, 34);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px "Inter", sans-serif';
+    ctx.fillText('BRO • HIMANK • NH-3', w / 2, 34);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 34px "Rajdhani", sans-serif';
+    ctx.fillText(quote.toUpperCase(), w / 2, 102);
+  });
+}
+
+const BILLBOARD_ADS: Array<{ bg: string; accent: string; title: string; sub: string }> = [
+  { bg: '#7f1d1d', accent: '#facc15', title: 'CHAI SULTAN', sub: 'KADAK MASALA • 24×7 STOP' },
+  { bg: '#1e3a8a', accent: '#38bdf8', title: 'SHAKTI TYRES', sub: 'BUILT FOR INDIAN POTHOLES' },
+  { bg: '#065f46', accent: '#fde047', title: 'DESI TADKA DHABA', sub: 'GARAM PARATHA • 1 KM AHEAD' },
+  { bg: '#9a3412', accent: '#fed7aa', title: 'BHARAT CEMENT', sub: 'STRONG ROADS • STRONG NATION' },
+  { bg: '#4c1d95', accent: '#facc15', title: 'FASTag EXPRESS', sub: 'ZERO QUEUE • SMART TOLL' },
+  { bg: '#0f172a', accent: '#f97316', title: 'GURU KRIPA MOTORS', sub: 'HEAVY TRUCK SERVICE & ALIGNMENT' },
+];
+
+/** 6 readable parody Indian highway billboards for Delhi–Jaipur NH-48. */
+export function getBillboardTexture(variant: number): THREE.CanvasTexture {
+  const ad = BILLBOARD_ADS[((variant % BILLBOARD_ADS.length) + BILLBOARD_ADS.length) % BILLBOARD_ADS.length];
+  return makeTexture(`billboard_${variant % BILLBOARD_ADS.length}`, 512, 192, (ctx, w, h) => {
+    ctx.fillStyle = ad.bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = ad.accent;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = ad.accent;
+    ctx.font = 'bold 52px "Rajdhani", sans-serif';
+    ctx.fillText(ad.title, w / 2, 76);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 26px "Inter", sans-serif';
+    ctx.fillText(ad.sub, w / 2, 134);
+  });
+}
+
+export function getTempleShikharaTexture(): THREE.CanvasTexture {
+  return makeTexture('biome_temple_shikhara', 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 24) {
+      ctx.fillStyle = y % 48 === 0 ? '#fef3c7' : '#dc2626';
+      ctx.fillRect(0, y, w, 10);
+    }
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+  });
+}
+
+export function getShopShutterTexture(): THREE.CanvasTexture {
+  return makeTexture('biome_shop_shutter', 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(0, 0, w, 64);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 28px "Rajdhani", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KIRANA & CHAI STALL', w / 2, 34);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(0, 64, w, h - 64);
+    for (let y = 74; y < h; y += 14) {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(10, y, w - 20, 4);
+    }
   });
 }
