@@ -135,12 +135,17 @@ export const RoadsidePeople: React.FC<RoadsidePeopleProps> = ({ spline, focusRef
       }
     }
 
-    // Scattered villagers along safe outer shoulders
+    // Scattered villagers along safe outer shoulders (clear of sea_bridge & open ocean!)
     for (let s = 140; s < spline.totalLength - 140; s += 165) {
       const ratio = s / spline.totalLength;
-      const nearLandmark = spline.route.landmarks.some((lm) => Math.abs(ratio - lm.ratio) < 0.03);
+      const nearLandmark = spline.route.landmarks.some((lm) => {
+        if (lm.type === 'sea_bridge') {
+          return Math.abs(s - lm.ratio * spline.totalLength) < (lm.lengthM ?? 480) * 0.5 + 24;
+        }
+        return Math.abs(ratio - lm.ratio) < 0.03;
+      });
       if (nearLandmark) continue;
-      const side = rand() > 0.35 ? -1 : 1;
+      const side = spline.route.coastalMode ? 1 : rand() > 0.35 ? -1 : 1;
       const lat = side * (half + 2.4 + rand() * 3.8);
       addPerson(s + (rand() - 0.5) * 28, lat, side === -1 ? Math.PI * 0.5 : -Math.PI * 0.5, 'villager');
       if (rand() > 0.55) {

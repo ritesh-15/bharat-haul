@@ -222,16 +222,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onOpenSettings }) => {
           </div>
         </section>
 
-        {/* Right Column: 4 Indian Highway Route Cards */}
+        {/* Right Column: 5 Indian Highway Route Cards */}
         <section className="lg:col-span-7 flex flex-col gap-2.5">
           <div className="text-[11px] font-mono uppercase tracking-widest text-slate-300 px-1">
-            Select Indian Highway Corridor
+            Select Indian Highway Corridor (5 Routes)
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {ROUTE_ORDER.map((rid) => {
               const r = ROUTE_SPECS[rid];
               const locked = progress.level < r.unlockLevel;
               const selected = selectedRouteId === rid;
+              const isCoastal = rid === 'konkan_coastal';
               return (
                 <button
                   key={rid}
@@ -239,17 +240,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onOpenSettings }) => {
                   disabled={locked}
                   onClick={() => setRouteSelection(rid)}
                   className={`hud-panel rounded-2xl p-4 text-left transition-all relative border ${
+                    isCoastal ? 'sm:col-span-2' : ''
+                  } ${
                     locked
                       ? 'opacity-55 cursor-not-allowed border-slate-800'
                       : selected
                       ? 'border-amber-400 ring-2 ring-amber-400/25 bg-slate-900/90'
+                      : isCoastal
+                      ? 'border-cyan-500/50 hover:border-cyan-400'
                       : 'border-slate-700/70 hover:border-slate-500'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="px-2 py-0.5 rounded bg-highway-nhai text-white font-mono text-[10px] font-bold">
-                      {r.highwayCode}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded bg-highway-nhai text-white font-mono text-[10px] font-bold">
+                        {r.highwayCode}
+                      </span>
+                      {isCoastal && (
+                        <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 font-mono text-[10px] font-bold tracking-wide">
+                          NEW • SEA HIGHWAY
+                        </span>
+                      )}
+                    </div>
                     <span
                       className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
                         r.difficulty === 'Easy'

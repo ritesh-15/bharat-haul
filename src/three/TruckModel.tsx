@@ -1077,10 +1077,10 @@ export const TruckModel: React.FC<TruckModelProps> = ({
                   <meshStandardMaterial map={hazardTex} transparent roughness={0.4} />
                 </mesh>
               ))}
-              {[1.1, 2.75, 4.45, 6.1].map((bz, bi) => (
+              {[0.42, 4.92, 6.45].map((bz, bi) => (
                 <mesh key={bi} position={[0, 2.38, bz]} rotation={[Math.PI / 2, 0, 0]}>
-                  <cylinderGeometry args={[1.19, 1.19, 0.24, 24]} />
-                  <meshStandardMaterial color={bi === 1 || bi === 2 ? '#f59e0b' : '#b91c1c'} roughness={0.4} metalness={0.35} />
+                  <cylinderGeometry args={[1.18, 1.18, 0.22, 24]} />
+                  <meshStandardMaterial color={bi === 1 ? '#f59e0b' : '#b91c1c'} roughness={0.4} metalness={0.35} />
                 </mesh>
               ))}
               {/* Top safety walkway & manhole valves */}

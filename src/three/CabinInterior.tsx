@@ -102,7 +102,7 @@ export const CabinInterior: React.FC<CabinInteriorProps> = ({
       color: '#4b453e',
       roughness: 0.88,
       emissive: '#1e1b18',
-      emissiveIntensity: lowVisibility ? 0.42 : 0.28,
+      emissiveIntensity: 0.28,
     });
     const chromeMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.22 });
     const brassMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', metalness: 0.82, roughness: 0.25 });
@@ -118,6 +118,10 @@ export const CabinInterior: React.FC<CabinInteriorProps> = ({
       brassMat,
     };
   }, []);
+
+  useEffect(() => {
+    res.headlinerMat.emissiveIntensity = lowVisibility ? 0.42 : 0.28;
+  }, [res, lowVisibility]);
 
   useEffect(() => {
     return () => {

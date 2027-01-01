@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -240,12 +240,14 @@ const DhabaStop: React.FC<{ spline: RoadSpline; lm: LandmarkRef; nightMode: bool
     if (!steamRef.current) return;
     steamClock.current += Math.min(0.05, delta);
     const t = steamClock.current;
-    steamRef.current.children.forEach((child, i) => {
+    const kids = steamRef.current.children;
+    for (let i = 0; i < kids.length; i++) {
+      const child = kids[i];
       const cyc = (t * 0.65 + i * 0.33) % 1;
       child.position.y = 1.2 + cyc * 1.4;
       const sc = 0.6 + cyc * 0.9;
       child.scale.set(sc, sc, sc);
-    });
+    }
   });
 
   return (
@@ -364,8 +366,8 @@ const DhabaStop: React.FC<{ spline: RoadSpline; lm: LandmarkRef; nightMode: bool
         </group>
       </group>
 
-      {/* Bold vertical highway signboard facing oncoming traffic (+Z) */}
-      <group position={[-half - 1.9, 0, 10.6]}>
+      {/* Bold vertical highway signboard set clear of pull-in bay path facing oncoming traffic (+Z) */}
+      <group position={[-half - 5.2, 0, 11.4]}>
         {[-1.5, 1.5].map((px) => (
           <mesh key={`sp_${px}`} position={[px, 2.5, 0]} castShadow>
             <cylinderGeometry args={[0.12, 0.14, 5.0, 6]} />
@@ -387,7 +389,7 @@ const DhabaStop: React.FC<{ spline: RoadSpline; lm: LandmarkRef; nightMode: bool
         </mesh>
       </group>
 
-      {/* Resting auto-rickshaw parked outside dhaba */}
+      {/* Resting auto-rickshaw parked outside dhaba with 3 grounded wheels */}
       <group position={[-half - 5.2, 0, -10.8]} rotation={[0, 0.35, 0]}>
         <mesh position={[0, 0.48, 0]} castShadow>
           <boxGeometry args={[1.22, 0.58, 2.2]} />
@@ -396,6 +398,18 @@ const DhabaStop: React.FC<{ spline: RoadSpline; lm: LandmarkRef; nightMode: bool
         <mesh position={[0, 1.18, 0.06]}>
           <boxGeometry args={[1.16, 0.82, 1.85]} />
           <meshStandardMaterial color="#facc15" roughness={0.6} />
+        </mesh>
+        <mesh position={[0, 0.23, -0.88]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.23, 0.23, 0.16, 10]} />
+          <meshStandardMaterial color="#18181b" roughness={0.9} />
+        </mesh>
+        <mesh position={[-0.58, 0.23, 0.72]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.23, 0.23, 0.16, 10]} />
+          <meshStandardMaterial color="#18181b" roughness={0.9} />
+        </mesh>
+        <mesh position={[0.58, 0.23, 0.72]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.23, 0.23, 0.16, 10]} />
+          <meshStandardMaterial color="#18181b" roughness={0.9} />
         </mesh>
       </group>
     </group>

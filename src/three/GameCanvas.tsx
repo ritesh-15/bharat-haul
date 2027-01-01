@@ -162,10 +162,11 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
     let lastCamMs = 0;
     let lastLightMs = 0;
     let lastWiperMs = 0;
+    let lastIndMs = 0;
 
     const cycleCamera = () => {
       const now = performance.now();
-      if (now - lastCamMs < 150) return;
+      if (now - lastCamMs < 220) return;
       lastCamMs = now;
       manualCamOverrideRef.current = true;
       const prev = cameraModeRef.current;
@@ -176,7 +177,7 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
 
     const toggleLights = () => {
       const now = performance.now();
-      if (now - lastLightMs < 150) return;
+      if (now - lastLightMs < 220) return;
       lastLightMs = now;
       const next = ((headlightRef.current + 1) % 3) as HeadlightMode;
       headlightRef.current = next;
@@ -185,7 +186,7 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
 
     const toggleWipers = () => {
       const now = performance.now();
-      if (now - lastWiperMs < 150) return;
+      if (now - lastWiperMs < 220) return;
       lastWiperMs = now;
       const next = !wipersRef.current;
       wipersRef.current = next;
@@ -238,9 +239,17 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
       } else if (code === 'KeyV' || lk === 'v') {
         toggleWipers();
       } else if (code === 'KeyQ' || lk === 'q') {
-        indicatorRef.current = indicatorRef.current === -1 ? 0 : -1;
+        const now = performance.now();
+        if (now - lastIndMs >= 120) {
+          lastIndMs = now;
+          indicatorRef.current = indicatorRef.current === -1 ? 0 : -1;
+        }
       } else if (code === 'KeyE' || lk === 'e') {
-        indicatorRef.current = indicatorRef.current === 1 ? 0 : 1;
+        const now = performance.now();
+        if (now - lastIndMs >= 120) {
+          lastIndMs = now;
+          indicatorRef.current = indicatorRef.current === 1 ? 0 : 1;
+        }
       } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
         if (store.settings.transmission === 'manual') {
           vehicleRef.current.gear = Math.min(6, vehicleRef.current.gear + 1);

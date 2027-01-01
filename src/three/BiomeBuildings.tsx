@@ -10,12 +10,14 @@ import {
   getLadakhiHouseTexture,
   getLateriteHouseTexture,
   getPrayerFlagTexture,
+  getRockfallSignTexture,
   getShopShutterTexture,
   getTempleShikharaTexture,
   getWaterfallTexture,
   getWhitewashHouseTexture,
 } from '../textures/canvasTextures';
 import type { RoadSpline } from '../engine/spline';
+import { normalizeAngle } from '../engine/vehiclePhysics';
 import type { RouteSpec } from '../types/game';
 
 /**
@@ -23,6 +25,10 @@ import type { RouteSpec } from '../types/game';
  * sit flush on the corridor slope without floating or sinking.
  */
 export function getSkirtY(route: RouteSpec, side: -1 | 1, distFromEdge: number): number {
+  if (route.coastalMode && side === -1) {
+    const tSea = Math.min(1, Math.max(0, distFromEdge / 34));
+    return -0.08 + tSea * (-11.8 - -0.08);
+  }
   const t = Math.min(1, Math.max(0, distFromEdge / 108));
   if (side === -1) {
     const farY = route.cliffMode ? -24 : -0.6;
@@ -82,16 +88,16 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
   const shopTex = useMemo(() => getShopShutterTexture(), []);
   const waterfallTex = useMemo(() => getWaterfallTexture(), []);
   const prayerTex = useMemo(() => getPrayerFlagTexture(), []);
+  const rockfallTex = useMemo(() => getRockfallSignTexture(), []);
 
-  // Scroll monsoon waterfalls continuously in useFrame (zero setState!)
-  const wfMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  // Scroll monsoon waterfalls continuously via shared cached texture offset (zero setState!)
   const flagMeshesRef = useRef<Array<THREE.Mesh | null>>([]);
   const clockRef = useRef(0);
 
   useFrame((_, delta) => {
     const dt = Math.min(0.05, delta);
     clockRef.current += dt;
-    if (id === 'mumbai_pune' && wfMatRef.current) {
+    if (id === 'mumbai_pune') {
       waterfallTex.offset.y = (waterfallTex.offset.y + dt * 0.85) % 1;
     }
     if (id === 'manali_leh') {
@@ -283,6 +289,22 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
           sz: 2.8 + rand() * 1.8,
         });
       }
+      // Konkani coastal sloped-roof cottages perched on eastern inland terrace (clear of sea & bridge!)
+    } else if (id === 'konkan_coastal') {
+      for (let s = 170; s < spline.totalLength - 180; s += 135) {
+        if (blocked(s)) continue;
+        const nearBridge = route.landmarks.some((lm) => {
+          if (lm.type !== 'sea_bridge') return false;
+          return Math.abs(s - lm.ratio * spline.totalLength) < (lm.lengthM ?? 480) * 0.5 + 38;
+        });
+        if (nearBridge) continue;
+        const dist = 16 + rand() * 24;
+        if (rand() < 0.58) {
+          addBuilding(primaryHouses, primaryRoofs, s, 1, dist, 6.8 + rand() * 2.6, 4.2 + rand() * 1.4, 6.2 + rand() * 2.2);
+        } else {
+          addBuilding(secondaryHouses, primaryRoofs, s, 1, dist, 6.4 + rand() * 2.4, 4.5 + rand() * 1.4, 5.8 + rand() * 2.0);
+        }
+      }
     }
 
     return { primaryHouses, primaryRoofs, secondaryHouses, shops, waterTanks, temples, haystacks, extraProps };
@@ -365,7 +387,8 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
 
   const prayerFlags = useMemo(() => {
     if (id !== 'manali_leh') return [];
-    return [0.18, 0.36, 0.54, 0.72, 0.88].map((r, i) => {
+    // Placed cleanly away from ml_tunnel (0.48), ml_cam1 (0.18), and nhaiBoards (0.14, 0.36, 0.65, 0.86)
+    return [0.23, 0.41, 0.56, 0.71, 0.89].map((r, i) => {
       const s = r * spline.totalLength;
       const f = spline.getFrameAtS(s);
       return { key: `pf_${i}`, frame: f };
@@ -374,7 +397,8 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
 
   const broBoards = useMemo(() => {
     if (id !== 'manali_leh') return [];
-    return [0.14, 0.32, 0.49, 0.68, 0.84].map((r, i) => {
+    // Spaced clear of ml_tunnel (0.48), ml_cam1 (0.18), and nhaiBoards
+    return [0.11, 0.29, 0.53, 0.69, 0.83].map((r, i) => {
       const s = r * spline.totalLength;
       const f = spline.getFrameAtS(s);
       return {
@@ -388,8 +412,57 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
     });
   }, [id, route, spline, half]);
 
+  // Enhanced ghat hairpin safety mirrors & FALLING ROCKS signs on cliffMode bends
+  const ghatSafety = useMemo(() => {
+    if (!route.cliffMode) return { mirrors: [], rockSigns: [] };
+    const mirrors: Array<{ key: string; x: number; y: number; z: number; rot: number }> = [];
+    const rockSigns: Array<{ key: string; x: number; y: number; z: number; rot: number }> = [];
+    const frames = spline.frames;
+    let lastMirrorIdx = -24;
+    let lastSignIdx = -36;
+    for (let i = 10; i < frames.length - 10; i += 4) {
+      const f = frames[i];
+      const ratio = f.s / spline.totalLength;
+      if (ratio < 0.06 || ratio > 0.94) continue;
+      const blockedLm = route.landmarks.some((lm) => {
+        const lmS = lm.ratio * spline.totalLength;
+        const pad = lm.type === 'tunnel' || lm.type === 'sea_bridge' ? (lm.lengthM ?? 150) * 0.5 + 28 : 42;
+        return Math.abs(f.s - lmS) < pad;
+      });
+      if (blockedLm) continue;
+
+      const dh = normalizeAngle(frames[i + 8].heading - frames[i - 8].heading);
+      if (Math.abs(dh) > 0.14) {
+        // Outer shoulder convex blind-turn mirror
+        if (i - lastMirrorIdx >= 26) {
+          lastMirrorIdx = i;
+          const outSide: -1 | 1 = dh > 0 ? 1 : -1;
+          mirrors.push({
+            key: `gm_${i}`,
+            x: f.position.x + f.right.x * outSide * (half + 1.45),
+            y: f.position.y,
+            z: f.position.z + f.right.z * outSide * (half + 1.45),
+            rot: f.heading,
+          });
+        }
+        // Yellow diamond FALLING ROCKS sign on steep right cliff cut
+        if (i - lastSignIdx >= 42) {
+          lastSignIdx = i;
+          rockSigns.push({
+            key: `gr_${i}`,
+            x: f.position.x + f.right.x * -(half + 1.85),
+            y: f.position.y,
+            z: f.position.z + f.right.z * -(half + 1.85),
+            rot: f.heading,
+          });
+        }
+      }
+    }
+    return { mirrors, rockSigns };
+  }, [route, spline, half]);
+
   const primaryTex =
-    id === 'mumbai_pune'
+    id === 'mumbai_pune' || id === 'konkan_coastal'
       ? lateriteTex
       : id === 'delhi_jaipur'
       ? haveliTex
@@ -505,7 +578,6 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
           <mesh>
             <planeGeometry args={[8.5, wf.h]} />
             <meshBasicMaterial
-              ref={wfMatRef}
               map={waterfallTex}
               transparent
               opacity={0.85}
@@ -567,7 +639,7 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
         </group>
       ))}
 
-      {/* Manali-Leh Fluttering 5-Color Tibetan Prayer Flags (y >= 7.4m clear overhead!) */}
+      {/* Manali-Leh Fluttering 5-Color Tibetan Prayer Flags (y=7.90m center, bottom >= 7.40m!) */}
       {prayerFlags.map((pf, i) => (
         <group
           key={pf.key}
@@ -575,8 +647,8 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
           rotation={[0, pf.frame.heading, 0]}
         >
           {[-half - 0.8, half + 0.8].map((px, pi) => (
-            <mesh key={`pm_${pi}`} position={[px, 4.1, 0]}>
-              <cylinderGeometry args={[0.1, 0.12, 8.2, 6]} />
+            <mesh key={`pm_${pi}`} position={[px, 4.3, 0]}>
+              <cylinderGeometry args={[0.1, 0.12, 8.6, 6]} />
               <meshStandardMaterial color="#78350f" roughness={0.9} />
             </mesh>
           ))}
@@ -584,7 +656,7 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
             ref={(el) => {
               flagMeshesRef.current[i] = el;
             }}
-            position={[0, 7.65, 0]}
+            position={[0, 7.9, 0]}
           >
             <planeGeometry args={[half * 2 + 1.8, 1.0]} />
             <meshBasicMaterial map={prayerTex} transparent alphaTest={0.15} side={THREE.DoubleSide} />
@@ -608,6 +680,38 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
           <mesh position={[0, 2.85, 0.11]}>
             <planeGeometry args={[4.2, 1.3]} />
             <meshStandardMaterial map={br.tex} roughness={0.45} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Ghat Hairpin Orange-Rimmed Convex Blind-Turn Safety Mirrors */}
+      {ghatSafety.mirrors.map((gm) => (
+        <group key={gm.key} position={[gm.x, gm.y, gm.z]} rotation={[0, gm.rot, 0]}>
+          <mesh position={[0, 1.45, 0]}>
+            <cylinderGeometry args={[0.07, 0.08, 2.9, 6]} />
+            <meshStandardMaterial color="#475569" metalness={0.6} roughness={0.4} />
+          </mesh>
+          <mesh position={[0, 2.85, 0.04]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.68, 0.68, 0.14, 16]} />
+            <meshStandardMaterial color="#ea580c" roughness={0.45} />
+          </mesh>
+          <mesh position={[0, 2.85, 0.12]}>
+            <circleGeometry args={[0.56, 16]} />
+            <meshStandardMaterial color="#e2e8f0" metalness={0.95} roughness={0.08} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Ghat Cliff FALLING ROCKS Yellow Diamond Warning Signs */}
+      {ghatSafety.rockSigns.map((gr) => (
+        <group key={gr.key} position={[gr.x, gr.y, gr.z]} rotation={[0, gr.rot, 0]}>
+          <mesh position={[0, 1.65, 0]}>
+            <cylinderGeometry args={[0.07, 0.08, 3.3, 6]} />
+            <meshStandardMaterial color="#cbd5e1" roughness={0.5} />
+          </mesh>
+          <mesh position={[0, 3.25, 0.06]}>
+            <planeGeometry args={[1.45, 1.45]} />
+            <meshStandardMaterial map={rockfallTex} transparent roughness={0.4} />
           </mesh>
         </group>
       ))}

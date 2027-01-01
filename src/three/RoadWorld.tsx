@@ -16,6 +16,7 @@ import type { RoadSpline } from '../engine/spline';
 import type { GraphicsQuality, TimeOfDay, WeatherType } from '../types/game';
 import { BiomeBuildings, getSkirtY } from './BiomeBuildings';
 import { HighwayStops } from './HighwayStops';
+import { KonkanOcean } from './KonkanOcean';
 
 export interface WorldRefs {
   tollGates: Record<string, THREE.Group | null>;
@@ -38,7 +39,8 @@ function buildRibbonGeometry(
   yLeft: number,
   yRight: number,
   vScaleMeters: number,
-  stepSkip = 1
+  stepSkip = 1,
+  yOverride?: (s: number) => { left: number; right: number } | null
 ): THREE.BufferGeometry {
   const frames = spline.frames;
   const indicesCount = [];
@@ -57,13 +59,14 @@ function buildRibbonGeometry(
   for (let r = 0; r < rows; r++) {
     const f = frames[indicesCount[r]];
     const vCoord = f.s / vScaleMeters;
+    const ov = yOverride ? yOverride(f.s) : null;
 
     const lx = f.position.x + f.right.x * latLeft;
-    const ly = f.position.y + yLeft;
+    const ly = ov ? ov.left : f.position.y + yLeft;
     const lz = f.position.z + f.right.z * latLeft;
 
     const rx = f.position.x + f.right.x * latRight;
-    const ry = f.position.y + yRight;
+    const ry = ov ? ov.right : f.position.y + yRight;
     const rz = f.position.z + f.right.z * latRight;
 
     const vi = r * 6;
@@ -156,14 +159,27 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
     const rGeo = buildRibbonGeometry(spline, -half, half, 0, 0, 18, 1);
 
     const cliffH = route.cliffMode ? (route.snowCaps ? 34 : 18) : 3.2;
+    const bridgeLm = route.landmarks.find((l) => l.type === 'sea_bridge');
+    const bridgeDip = bridgeLm
+      ? (sVal: number) => {
+          const bCenter = bridgeLm.ratio * spline.totalLength;
+          const bHalf = (bridgeLm.lengthM ?? 480) * 0.5 + 14;
+          if (Math.abs(sVal - bCenter) < bHalf) {
+            return { left: -13.0, right: -13.0 };
+          }
+          return null;
+        }
+      : undefined;
+
     const lSkirt = buildRibbonGeometry(
       spline,
-      -half - 108,
+      route.coastalMode ? -half - 34 : -half - 108,
       -half + 0.1,
-      route.cliffMode ? -24 : -0.6,
+      route.coastalMode ? -11.8 : route.cliffMode ? -24 : -0.6,
       -0.08,
       26,
-      2
+      2,
+      bridgeDip
     );
     const rSkirt = buildRibbonGeometry(
       spline,
@@ -172,7 +188,8 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
       -0.08,
       cliffH,
       26,
-      2
+      2,
+      bridgeDip
     );
 
     const medW = route.medianHalfWidthM * 0.72;
@@ -203,7 +220,7 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
       leftGuardGeo: lGuard,
       rightGuardGeo: rGuard,
     };
-  }, [spline, half, route.cliffMode, route.snowCaps, route.medianHalfWidthM]);
+  }, [spline, half, route.cliffMode, route.coastalMode, route.snowCaps, route.medianHalfWidthM, route.landmarks]);
 
   useEffect(() => {
     return () => {
@@ -236,12 +253,16 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
     const treeSpacing = quality === 'low' ? 32 : 20;
     const stepBase = Math.max(4, Math.round(treeSpacing / route.treeDensity));
 
-    // Avoid spawning trees inside fuel bays, dhabas, tolls, tunnels
+    // Avoid spawning trees inside fuel bays, dhabas, tolls, tunnels, or sea_bridge
     const blocked = (s: number) => {
       const ratio = s / spline.totalLength;
       if (ratio < 0.03 || ratio > 0.96) return true;
       for (const lm of route.landmarks) {
-        if (Math.abs(ratio - lm.ratio) < 0.028) return true;
+        if (lm.type === 'sea_bridge') {
+          if (Math.abs(s - lm.ratio * spline.totalLength) < (lm.lengthM ?? 480) * 0.5 + 28) return true;
+        } else if (Math.abs(ratio - lm.ratio) < 0.028) {
+          return true;
+        }
       }
       return false;
     };
@@ -256,6 +277,7 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
       if (blocked(s)) continue;
       const f = spline.getFrameAtS(s);
       for (const side of [-1, 1]) {
+        if (route.coastalMode && side === -1) continue; // Western sea horizon uses coconut palms
         if (route.cliffMode && side === -1 && rand() > 0.35) continue;
         const dist = half + 6.5 + rand() * 32;
         const p = f.position;
@@ -314,8 +336,9 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
     const peakCount = route.cliffMode ? (quality === 'low' ? 28 : 48) : (quality === 'low' ? 14 : 24);
     for (let i = 0; i < peakCount; i++) {
       const s = (i / peakCount) * spline.totalLength;
+      if (route.coastalMode && blocked(s)) continue;
       const f = spline.getFrameAtS(s);
-      const side = i % 2 === 0 ? 1 : -1;
+      const side = route.coastalMode ? 1 : i % 2 === 0 ? 1 : -1;
       const dist = half + 65 + rand() * 95;
       const h = route.snowCaps ? 55 + rand() * 90 : route.cliffMode ? 32 + rand() * 52 : 16 + rand() * 28;
       peaks.push({
@@ -892,6 +915,16 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
 
       {/* Biome-Matched Indian Villages, Cities, Waterfalls, Billboards & Himalayan Landmarks */}
       <BiomeBuildings spline={spline} nightMode={nightMode} />
+
+      {/* Konkan Coastal Arabian Sea, Tetrapods, Coconut Palms, Lighthouse, Boats & Sea Bridge */}
+      {route.coastalMode && (
+        <KonkanOcean
+          spline={spline}
+          timeOfDay={timeOfDay}
+          weather={weather}
+          quality={quality}
+        />
+      )}
     </group>
   );
 };

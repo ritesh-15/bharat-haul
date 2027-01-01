@@ -1095,14 +1095,14 @@ export function getHazardPlacardTexture(): THREE.CanvasTexture {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 14px "Inter", sans-serif';
-    ctx.fillText('FLAMMABLE', w / 2, 52);
+    ctx.font = 'bold 11px "Inter", sans-serif';
+    ctx.fillText('FLAMMABLE', w / 2, 50, 62);
     ctx.fillStyle = '#fef08a';
-    ctx.font = 'bold 16px "JetBrains Mono", monospace';
-    ctx.fillText('UN 1203', w / 2, 72);
+    ctx.font = 'bold 13px "JetBrains Mono", monospace';
+    ctx.fillText('UN 1203', w / 2, 68, 56);
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 22px "Rajdhani", sans-serif';
-    ctx.fillText('3', w / 2, 96);
+    ctx.font = 'bold 20px "Rajdhani", sans-serif';
+    ctx.fillText('3', w / 2, 91);
   });
 }
 
@@ -1737,7 +1737,7 @@ export function getBroBoardTexture(quote: string): THREE.CanvasTexture {
     ctx.fillText('BRO • HIMANK • NH-3', w / 2, 34);
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 34px "Rajdhani", sans-serif';
-    ctx.fillText(quote.toUpperCase(), w / 2, 102);
+    ctx.fillText(quote.toUpperCase(), w / 2, 102, w - 44);
   });
 }
 
@@ -1799,5 +1799,65 @@ export function getShopShutterTexture(): THREE.CanvasTexture {
       ctx.fillStyle = '#334155';
       ctx.fillRect(10, y, w - 20, 4);
     }
+  });
+}
+
+// ======================= SPRINT 4: KONKAN COAST & GHATS =======================
+
+/** Crisp red-and-white horizontal striped coastal lighthouse tower wrap texture. */
+export function getLighthouseTexture(): THREE.CanvasTexture {
+  return makeTexture('konkan_lighthouse', 256, 256, (ctx, w, h) => {
+    const bands = 6;
+    const bh = h / bands;
+    for (let i = 0; i < bands; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#dc2626' : '#f8fafc';
+      ctx.fillRect(0, i * bh, w, bh + 1);
+    }
+    // Dark recessed slit windows spaced vertically
+    ctx.fillStyle = '#0f172a';
+    for (let y = 32; y < h - 32; y += 64) {
+      ctx.fillRect(w * 0.22, y, 16, 26);
+      ctx.fillRect(w * 0.72, y + 18, 16, 26);
+    }
+  });
+}
+
+/** Indian yellow diamond FALLING ROCKS ghat cliff hazard warning sign. */
+export function getRockfallSignTexture(): THREE.CanvasTexture {
+  return makeTexture('ghat_rockfall_sign', 256, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-84, -84, 168, 168);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(-76, -76, 152, 152);
+    ctx.restore();
+
+    // Stylized cliff slope silhouette on right + falling rocks
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.56, h * 0.28);
+    ctx.lineTo(w * 0.74, h * 0.66);
+    ctx.lineTo(w * 0.5, h * 0.66);
+    ctx.closePath();
+    ctx.fill();
+    [
+      [w * 0.44, h * 0.44, 9],
+      [w * 0.38, h * 0.54, 7],
+      [w * 0.46, h * 0.58, 10],
+    ].forEach(([rx, ry, rr]) => {
+      ctx.beginPath();
+      ctx.arc(rx, ry, rr, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 18px "Rajdhani", sans-serif';
+    ctx.fillText('FALLING', w / 2, h * 0.76);
+    ctx.fillText('ROCKS', w / 2, h * 0.85);
   });
 }

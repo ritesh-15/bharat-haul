@@ -85,13 +85,22 @@ export function generateContractsForRoute(
         ? 440
         : routeId === 'delhi_jaipur'
         ? 340
+        : routeId === 'konkan_coastal'
+        ? 330
         : routeId === 'mumbai_pune'
         ? 320
         : 270;
 
+    const title =
+      routeId === 'konkan_coastal' && idx === 0
+        ? 'Ratnagiri Alphonso Mangoes'
+        : routeId === 'konkan_coastal' && idx === 3
+        ? 'Fresh Seafood & Cashew Crates'
+        : tpl.title;
+
     return {
       id: `${routeId}_${truckId}_${idx}`,
-      title: tpl.title,
+      title,
       category: tpl.category,
       routeId,
       weightTons,
