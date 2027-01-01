@@ -116,15 +116,15 @@ export const RoadsidePeople: React.FC<RoadsidePeopleProps> = ({ spline, focusRef
     for (const lm of spline.route.landmarks) {
       const s = lm.ratio * spline.totalLength;
       if (lm.type === 'dhaba') {
-        // Chai-stall patrons & cook
-        addPerson(s - 5.2, -(half + 4.8), Math.PI * 0.35, 'dhaba');
-        addPerson(s - 2.4, -(half + 5.6), -Math.PI * 0.25, 'dhaba');
-        addPerson(s + 1.6, -(half + 4.5), Math.PI * 0.6, 'dhaba');
-        addPerson(s + 4.5, -(half + 5.2), Math.PI * 0.5, 'dhaba');
+        // Chai-stall patrons & cook standing cleanly on the front apron outside awning posts (-half - 4.6)
+        addPerson(s - 5.4, -(half + 2.7), Math.PI * 0.35, 'dhaba');
+        addPerson(s - 2.4, -(half + 3.8), -Math.PI * 0.25, 'dhaba');
+        addPerson(s + 1.8, -(half + 2.9), Math.PI * 0.6, 'dhaba');
+        addPerson(s + 5.2, -(half + 4.1), Math.PI * 0.5, 'dhaba');
       } else if (lm.type === 'fuel') {
-        // Fuel pump attendants near dispensers
-        addPerson(s - 3.6, -(half + 4.8), Math.PI * 0.5, 'fuel');
-        addPerson(s + 3.6, -(half + 4.8), Math.PI * 0.5, 'fuel');
+        // Fuel pump attendants beside outward pump islands (-half - 9.2)
+        addPerson(s - 5.0, -(half + 7.6), Math.PI * 0.5, 'fuel');
+        addPerson(s + 5.0, -(half + 7.6), Math.PI * 0.5, 'fuel');
       } else if (lm.type === 'toll') {
         // Toll plaza attendant standing safely by left outer pillar
         addPerson(s + 1.2, -(half + 1.6), Math.PI * 0.5, 'toll');
@@ -135,12 +135,17 @@ export const RoadsidePeople: React.FC<RoadsidePeopleProps> = ({ spline, focusRef
       }
     }
 
-    // Scattered villagers along safe outer shoulders
+    // Scattered villagers along safe outer shoulders (clear of sea_bridge & open ocean!)
     for (let s = 140; s < spline.totalLength - 140; s += 165) {
       const ratio = s / spline.totalLength;
-      const nearLandmark = spline.route.landmarks.some((lm) => Math.abs(ratio - lm.ratio) < 0.03);
+      const nearLandmark = spline.route.landmarks.some((lm) => {
+        if (lm.type === 'sea_bridge') {
+          return Math.abs(s - lm.ratio * spline.totalLength) < (lm.lengthM ?? 480) * 0.5 + 24;
+        }
+        return Math.abs(ratio - lm.ratio) < 0.03;
+      });
       if (nearLandmark) continue;
-      const side = rand() > 0.35 ? -1 : 1;
+      const side = spline.route.coastalMode ? 1 : rand() > 0.35 ? -1 : 1;
       const lat = side * (half + 2.4 + rand() * 3.8);
       addPerson(s + (rand() - 0.5) * 28, lat, side === -1 ? Math.PI * 0.5 : -Math.PI * 0.5, 'villager');
       if (rand() > 0.55) {
@@ -158,16 +163,18 @@ export const RoadsidePeople: React.FC<RoadsidePeopleProps> = ({ spline, focusRef
   const hatRef = useRef<THREE.InstancedMesh>(null);
   const animClockRef = useRef(0);
 
-  const geos = useMemo(
-    () => ({
+  const geos = useMemo(() => {
+    const arm = new THREE.BoxGeometry(0.14, 0.58, 0.14);
+    // Pivot arms at shoulder socket so waving rotates naturally from shoulder top
+    arm.translate(0, -0.22, 0);
+    return {
       legs: new THREE.BoxGeometry(0.36, 0.84, 0.24),
       torso: new THREE.BoxGeometry(0.46, 0.66, 0.28),
       head: new THREE.SphereGeometry(0.18, 8, 8),
-      arm: new THREE.BoxGeometry(0.14, 0.58, 0.14),
+      arm,
       hat: new THREE.CylinderGeometry(0.19, 0.22, 0.14, 8),
-    }),
-    []
-  );
+    };
+  }, []);
 
   // NOTE: Do NOT set vertexColors: true when coloring instances with setColorAt!
   const mats = useMemo(
@@ -215,7 +222,7 @@ export const RoadsidePeople: React.FC<RoadsidePeopleProps> = ({ spline, focusRef
 
       const rx = Math.cos(p.heading);
       const rz = -Math.sin(p.heading);
-      SCRATCH_OBJ.position.set(p.x + rx * 0.3 * s, p.y + 1.25 * s, p.z + rz * 0.3 * s);
+      SCRATCH_OBJ.position.set(p.x + rx * 0.3 * s, p.y + 1.44 * s, p.z + rz * 0.3 * s);
       SCRATCH_OBJ.rotation.set(0, p.heading, 0.25);
       SCRATCH_OBJ.updateMatrix();
       armRef.current!.setMatrixAt(i, SCRATCH_OBJ.matrix);
@@ -277,7 +284,7 @@ export const RoadsidePeople: React.FC<RoadsidePeopleProps> = ({ spline, focusRef
         hatRef.current.setMatrixAt(i, SCRATCH_OBJ.matrix);
       }
 
-      const armLiftY = isWaver ? 1.48 * s + bob : 1.18 * s + bob;
+      const armLiftY = 1.44 * s + bob;
       SCRATCH_OBJ.position.set(p.x + rx * 0.3 * s, p.y + armLiftY, p.z + rz * 0.3 * s);
       SCRATCH_OBJ.rotation.set(0, p.heading, armWave);
       SCRATCH_OBJ.updateMatrix();

@@ -28,7 +28,7 @@ const CameraRig: React.FC<{ truckId: TruckId; controlsRef: React.RefObject<Orbit
     } else if (isMini) {
       camera.position.set(5.6, 2.8, -6.2);
     } else {
-      camera.position.set(7.6, 3.5, -8.2);
+      camera.position.set(8.0, 3.8, -8.8);
     }
     if (controlsRef.current) {
       controlsRef.current.target.set(0, isMini ? 1.1 : 1.75, 0);

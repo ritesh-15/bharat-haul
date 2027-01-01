@@ -71,6 +71,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
           </div>
         </div>
 
+        {/* Indian Air Horn Style */}
+        <div>
+          <label className="text-xs font-mono uppercase tracking-wider text-slate-400 block mb-2">
+            Indian Air Horn Style
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['dual_trumpet', 'Dual Trumpet'],
+                ['musical_indian', 'Musical Indian'],
+              ] as const
+            ).map(([style, label]) => {
+              const active = (settings.hornStyle ?? 'dual_trumpet') === style;
+              return (
+                <button
+                  key={style}
+                  type="button"
+                  onClick={() => updateSettings({ hornStyle: style })}
+                  className={`py-2 rounded-xl text-sm font-semibold border transition-colors ${
+                    active
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                      : 'bg-slate-950 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Audio Volume */}
         <div>
           <div className="flex items-center justify-between mb-2">
@@ -132,6 +163,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
           <span><b className="text-amber-400">C</b> Cycle Camera</span>
           <span><b className="text-amber-400">Shift/Ctrl</b> Gear +/-</span>
           <span><b className="text-amber-400">R</b> Refuel at Pump</span>
+          <span><b className="text-amber-400">T</b> Chai at Dhaba</span>
         </div>
 
         <button

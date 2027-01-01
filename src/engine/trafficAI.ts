@@ -454,6 +454,9 @@ export function stepTrafficAI(
         v.yieldingLeft = false;
         v.avoidingRoadwork = false;
         v.rageTimer = 0;
+        v.rageFlashTimer = 0;
+        v.honkedAtTimer = 0;
+        v.speedMs = v.cruiseSpeedMs * 0.85;
         v.laneIdx = v.homeLaneIdx;
         v.targetLateral = lanes[v.laneIdx];
       } else if (v.direction === -1 && v.s < 55) {
@@ -466,6 +469,10 @@ export function stepTrafficAI(
         v.s = Math.max(120, spawnS);
         v.yieldingLeft = false;
         v.avoidingRoadwork = false;
+        v.rageTimer = 0;
+        v.rageFlashTimer = 0;
+        v.honkedAtTimer = 0;
+        v.speedMs = v.cruiseSpeedMs * 0.85;
         v.laneIdx = v.homeLaneIdx;
         v.targetLateral = lanes[v.laneIdx];
       }
@@ -507,10 +514,24 @@ export function stepTrafficAI(
             : Math.abs(player.speedMs + v.speedMs);
         const impact = Math.max(2.0, relSpeed);
         v.hitCooldown = 1.6;
-        // Separate player velocity smoothly without glitchy teleporting
+        // Separate player & AI vehicle gently without teleporting
         player.speedMs *= 0.52;
-        if (v.direction === 1 && player.s < v.s) {
-          v.speedMs = Math.min(20, v.speedMs + 2.5);
+        if (v.type === 'cow') {
+          v.yieldingLeft = true;
+          v.yieldTimer = 6.0;
+          v.targetLateral = Math.max(shoulderLimit, v.lateral - 2.2);
+          v.honkedAtTimer = 4.0;
+        } else {
+          const pushSign = v.lateral >= player.lateralOffset ? 1 : -1;
+          v.targetLateral = Math.max(
+            -(spline.totalHalfWidth - v.widthM * 0.55),
+            Math.min(spline.totalHalfWidth - v.widthM * 0.55, v.lateral + pushSign * 0.9)
+          );
+          if (v.direction === 1 && player.s < v.s) {
+            v.speedMs = Math.min(20, v.speedMs + 2.8);
+          } else if (v.direction === 1) {
+            v.speedMs = Math.max(0, v.speedMs * 0.6);
+          }
         }
         if (!collisionEvent || impact > collisionEvent.impactSpeedMs) {
           collisionEvent = {

@@ -16,7 +16,7 @@ export type IndicatorState = -1 | 0 | 1; // -1: Left, 0: Off, 1: Right
 
 export type TruckId = 'chota_haathi' | 'desi_samrat' | 'deccan_hauler' | 'bharat_prima';
 
-export type RouteId = 'nagpur_hyderabad' | 'mumbai_pune' | 'delhi_jaipur' | 'manali_leh';
+export type RouteId = 'nagpur_hyderabad' | 'mumbai_pune' | 'delhi_jaipur' | 'manali_leh' | 'konkan_coastal';
 
 export type CargoCategory = 'perishable' | 'heavy' | 'fragile' | 'hazardous';
 
@@ -83,7 +83,7 @@ export interface SpeedZone {
 
 export interface LandmarkRef {
   id: string;
-  type: 'toll' | 'fuel' | 'signal' | 'speed_cam' | 'tunnel' | 'flyover' | 'dhaba';
+  type: 'toll' | 'fuel' | 'signal' | 'speed_cam' | 'tunnel' | 'flyover' | 'dhaba' | 'sea_bridge';
   ratio: number; // 0..1 along spline
   lengthM?: number; // for tunnel / flyover / fuel bay
   label: string;
@@ -109,6 +109,7 @@ export interface RouteSpec {
   terrainColor: string;
   terrainAltColor: string;
   cliffMode: boolean;
+  coastalMode?: boolean;
   snowCaps: boolean;
   roadSurfaceColor: string;
   treeDensity: number;
@@ -162,6 +163,7 @@ export interface MiniMapState {
   progressS: number;
   totalLength: number;
   traffic: Array<{ x: number; z: number; heading: number; oncoming: boolean; type: TrafficVehicleType }>;
+  hazards?: Array<{ x: number; z: number; type: string }>;
 }
 
 export interface HudTelemetry {
@@ -180,6 +182,7 @@ export interface HudTelemetry {
   speedLimitKmh: number;
   wrongSideWarning: boolean;
   nearFuelPump: boolean;
+  nearDhaba: boolean;
   nearToll: boolean;
   tollFeePending: boolean;
   nearParkingBay: boolean;
@@ -237,6 +240,7 @@ export interface GameSettings {
   muted: boolean;
   transmission: TransmissionMode;
   showMobileControls: 'auto' | 'on' | 'off';
+  hornStyle?: 'dual_trumpet' | 'musical_indian';
 }
 
 export interface DriverProgress {

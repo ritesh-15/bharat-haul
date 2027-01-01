@@ -2,8 +2,6 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import {
   getDepotBannerTexture,
-  getDhabaSignTexture,
-  getFuelCanopyTexture,
   getNHAISignTexture,
   getRoadBumpTexture,
   getRoadRoughnessTexture,
@@ -12,9 +10,13 @@ import {
   getTerrainBumpTexture,
   getTerrainTexture,
   getTollBannerTexture,
+  getWarehouseFacadeTexture,
 } from '../textures/canvasTextures';
 import type { RoadSpline } from '../engine/spline';
 import type { GraphicsQuality, TimeOfDay, WeatherType } from '../types/game';
+import { BiomeBuildings, getSkirtY } from './BiomeBuildings';
+import { HighwayStops } from './HighwayStops';
+import { KonkanOcean } from './KonkanOcean';
 
 export interface WorldRefs {
   tollGates: Record<string, THREE.Group | null>;
@@ -37,7 +39,8 @@ function buildRibbonGeometry(
   yLeft: number,
   yRight: number,
   vScaleMeters: number,
-  stepSkip = 1
+  stepSkip = 1,
+  yOverride?: (s: number) => { left: number; right: number } | null
 ): THREE.BufferGeometry {
   const frames = spline.frames;
   const indicesCount = [];
@@ -56,13 +59,14 @@ function buildRibbonGeometry(
   for (let r = 0; r < rows; r++) {
     const f = frames[indicesCount[r]];
     const vCoord = f.s / vScaleMeters;
+    const ov = yOverride ? yOverride(f.s) : null;
 
     const lx = f.position.x + f.right.x * latLeft;
-    const ly = f.position.y + yLeft;
+    const ly = ov ? ov.left : f.position.y + yLeft;
     const lz = f.position.z + f.right.z * latLeft;
 
     const rx = f.position.x + f.right.x * latRight;
-    const ry = f.position.y + yRight;
+    const ry = ov ? ov.right : f.position.y + yRight;
     const rz = f.position.z + f.right.z * latRight;
 
     const vi = r * 6;
@@ -155,14 +159,27 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
     const rGeo = buildRibbonGeometry(spline, -half, half, 0, 0, 18, 1);
 
     const cliffH = route.cliffMode ? (route.snowCaps ? 34 : 18) : 3.2;
+    const bridgeLm = route.landmarks.find((l) => l.type === 'sea_bridge');
+    const bridgeDip = bridgeLm
+      ? (sVal: number) => {
+          const bCenter = bridgeLm.ratio * spline.totalLength;
+          const bHalf = (bridgeLm.lengthM ?? 480) * 0.5 + 14;
+          if (Math.abs(sVal - bCenter) < bHalf) {
+            return { left: -13.0, right: -13.0 };
+          }
+          return null;
+        }
+      : undefined;
+
     const lSkirt = buildRibbonGeometry(
       spline,
-      -half - 108,
+      route.coastalMode ? -half - 34 : -half - 108,
       -half + 0.1,
-      route.cliffMode ? -24 : -0.6,
+      route.coastalMode ? -11.8 : route.cliffMode ? -24 : -0.6,
       -0.08,
       26,
-      2
+      2,
+      bridgeDip
     );
     const rSkirt = buildRibbonGeometry(
       spline,
@@ -171,7 +188,8 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
       -0.08,
       cliffH,
       26,
-      2
+      2,
+      bridgeDip
     );
 
     const medW = route.medianHalfWidthM * 0.72;
@@ -202,7 +220,7 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
       leftGuardGeo: lGuard,
       rightGuardGeo: rGuard,
     };
-  }, [spline, half, route.cliffMode, route.snowCaps, route.medianHalfWidthM]);
+  }, [spline, half, route.cliffMode, route.coastalMode, route.snowCaps, route.medianHalfWidthM, route.landmarks]);
 
   useEffect(() => {
     return () => {
@@ -235,12 +253,16 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
     const treeSpacing = quality === 'low' ? 32 : 20;
     const stepBase = Math.max(4, Math.round(treeSpacing / route.treeDensity));
 
-    // Avoid spawning trees inside fuel bays, dhabas, tolls, tunnels
+    // Avoid spawning trees inside fuel bays, dhabas, tolls, tunnels, or sea_bridge
     const blocked = (s: number) => {
       const ratio = s / spline.totalLength;
       if (ratio < 0.03 || ratio > 0.96) return true;
       for (const lm of route.landmarks) {
-        if (Math.abs(ratio - lm.ratio) < 0.028) return true;
+        if (lm.type === 'sea_bridge') {
+          if (Math.abs(s - lm.ratio * spline.totalLength) < (lm.lengthM ?? 480) * 0.5 + 28) return true;
+        } else if (Math.abs(ratio - lm.ratio) < 0.028) {
+          return true;
+        }
       }
       return false;
     };
@@ -255,10 +277,11 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
       if (blocked(s)) continue;
       const f = spline.getFrameAtS(s);
       for (const side of [-1, 1]) {
+        if (route.coastalMode && side === -1) continue; // Western sea horizon uses coconut palms
         if (route.cliffMode && side === -1 && rand() > 0.35) continue;
         const dist = half + 6.5 + rand() * 32;
         const p = f.position;
-        const yOff = route.cliffMode ? (side === 1 ? Math.min(18, (dist - half) * 0.22) : -Math.min(14, (dist - half) * 0.18)) : 0;
+        const yOff = getSkirtY(route, side as -1 | 1, dist - half);
         trees.push({
           x: p.x + f.right.x * side * dist,
           y: p.y + yOff,
@@ -313,8 +336,9 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
     const peakCount = route.cliffMode ? (quality === 'low' ? 28 : 48) : (quality === 'low' ? 14 : 24);
     for (let i = 0; i < peakCount; i++) {
       const s = (i / peakCount) * spline.totalLength;
+      if (route.coastalMode && blocked(s)) continue;
       const f = spline.getFrameAtS(s);
-      const side = i % 2 === 0 ? 1 : -1;
+      const side = route.coastalMode ? 1 : i % 2 === 0 ? 1 : -1;
       const dist = half + 65 + rand() * 95;
       const h = route.snowCaps ? 55 + rand() * 90 : route.cliffMode ? 32 + rand() * 52 : 16 + rand() * 28;
       peaks.push({
@@ -400,6 +424,8 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
   const parkingBay = spline.getParkingBayCenter();
   const originBanner = useMemo(() => getDepotBannerTexture(route.origin, false), [route.origin]);
   const destBanner = useMemo(() => getDepotBannerTexture(route.destination, true), [route.destination]);
+  const originWarehouseTex = useMemo(() => getWarehouseFacadeTexture(false), []);
+  const destWarehouseTex = useMemo(() => getWarehouseFacadeTexture(true), []);
 
   // NHAI distance boards placed along highway
   const nhaiBoards = useMemo(() => {
@@ -562,11 +588,31 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
           <boxGeometry args={[half * 2 + 3.8, 1.8, 0.5]} />
           <meshStandardMaterial map={originBanner} roughness={0.5} />
         </mesh>
-        {/* Origin loading warehouse on left */}
-        <mesh position={[-half - 12, 4.5, 16]} castShadow>
-          <boxGeometry args={[14, 9, 28]} />
-          <meshStandardMaterial color="#475569" roughness={0.8} />
-        </mesh>
+        {/* Origin loading warehouse on left with corrugated dock facade & warm lamps */}
+        <group position={[-half - 12, 4.5, 16]}>
+          <mesh castShadow>
+            <boxGeometry args={[14, 9, 28]} />
+            <meshStandardMaterial color="#334155" roughness={0.82} />
+          </mesh>
+          <mesh position={[7.04, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+            <planeGeometry args={[27.8, 8.8]} />
+            <meshStandardMaterial
+              map={originWarehouseTex}
+              emissive="#f59e0b"
+              emissiveMap={originWarehouseTex}
+              emissiveIntensity={nightMode ? 0.42 : 0.08}
+            />
+          </mesh>
+          <mesh position={[0, 0, 14.04]}>
+            <planeGeometry args={[13.8, 8.8]} />
+            <meshStandardMaterial
+              map={originWarehouseTex}
+              emissive="#f59e0b"
+              emissiveMap={originWarehouseTex}
+              emissiveIntensity={nightMode ? 0.36 : 0.06}
+            />
+          </mesh>
+        </group>
         {/* Painted yellow directional arrows guiding truck out of depot onto left carriageway */}
         {[12, 4, -4].map((az) => (
           <mesh key={az} position={[-half * 0.55, 0.06, az]} rotation={[-Math.PI / 2, 0, 0]} scale={[1, 1, 0.06]}>
@@ -608,11 +654,31 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
           <boxGeometry args={[half * 2 + 3.8, 2.1, 0.5]} />
           <meshStandardMaterial map={destBanner} roughness={0.4} />
         </mesh>
-        {/* Destination Logistics Warehouse */}
-        <mesh position={[-half - 14, 5, -2]} castShadow>
-          <boxGeometry args={[16, 10, 32]} />
-          <meshStandardMaterial color="#1e293b" roughness={0.75} />
-        </mesh>
+        {/* Destination Logistics Warehouse with corrugated dock doors */}
+        <group position={[-half - 14, 5, -2]}>
+          <mesh castShadow>
+            <boxGeometry args={[16, 10, 32]} />
+            <meshStandardMaterial color="#1e293b" roughness={0.78} />
+          </mesh>
+          <mesh position={[8.04, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+            <planeGeometry args={[31.8, 9.8]} />
+            <meshStandardMaterial
+              map={destWarehouseTex}
+              emissive="#10b981"
+              emissiveMap={destWarehouseTex}
+              emissiveIntensity={nightMode ? 0.42 : 0.08}
+            />
+          </mesh>
+          <mesh position={[0, 0, 16.04]}>
+            <planeGeometry args={[15.8, 9.8]} />
+            <meshStandardMaterial
+              map={destWarehouseTex}
+              emissive="#10b981"
+              emissiveMap={destWarehouseTex}
+              emissiveIntensity={nightMode ? 0.36 : 0.06}
+            />
+          </mesh>
+        </group>
       </group>
 
       {/* NHAI Green Highway Overhead Distance Boards */}
@@ -703,88 +769,8 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
           );
         }
 
-        if (lm.type === 'fuel') {
-          const fuelTex = getFuelCanopyTexture(lm.label);
-          return (
-            <group key={lm.id} position={[f.position.x, f.position.y, f.position.z]} rotation={[0, f.heading, 0]}>
-              {/* Extended paved pull-in apron on left */}
-              <mesh position={[-half - 5.5, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                <planeGeometry args={[14, lm.lengthM ?? 60]} />
-                <meshStandardMaterial color="#334155" roughness={0.9} />
-              </mesh>
-              {/* Glowing green refuel bay indicator strip */}
-              <mesh position={[-half - 3.0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                <planeGeometry args={[4.6, 16]} />
-                <meshBasicMaterial color="#38bdf8" transparent opacity={0.32} />
-              </mesh>
-              {/* Fuel canopy */}
-              <mesh position={[-half - 5.2, 5.2, 0]} castShadow>
-                <boxGeometry args={[10.5, 1.25, 18]} />
-                <meshStandardMaterial color="#1e3a8a" roughness={0.4} />
-              </mesh>
-              <mesh position={[-half + 0.1, 5.2, 0]} rotation={[0, Math.PI / 2, 0]}>
-                <planeGeometry args={[17.5, 1.2]} />
-                <meshStandardMaterial map={fuelTex} emissive="#f97316" emissiveIntensity={nightMode ? 0.5 : 0.15} />
-              </mesh>
-              {/* Fuel dispenser pumps */}
-              {[-4, 4].map((pz) => (
-                <group key={pz} position={[-half - 6.8, 0, pz]}>
-                  <mesh position={[0, 1.1, 0]}>
-                    <boxGeometry args={[0.9, 2.2, 0.8]} />
-                    <meshStandardMaterial color="#f97316" roughness={0.4} />
-                  </mesh>
-                  <mesh position={[0, 2.6, 0]}>
-                    <boxGeometry args={[0.3, 5.2, 0.3]} />
-                    <meshStandardMaterial color="#e2e8f0" />
-                  </mesh>
-                </group>
-              ))}
-              {/* Tall glowing highway petrol sign */}
-              <mesh position={[-half - 1.5, 5.5, 16]}>
-                <cylinderGeometry args={[0.22, 0.25, 11, 8]} />
-                <meshStandardMaterial color="#e2e8f0" />
-              </mesh>
-              <mesh position={[-half - 1.5, 9.6, 16]}>
-                <boxGeometry args={[3.4, 2.4, 0.45]} />
-                <meshStandardMaterial color="#f97316" emissive="#f59e0b" emissiveIntensity={0.65} />
-              </mesh>
-            </group>
-          );
-        }
-
-        if (lm.type === 'dhaba') {
-          const dhabaTex = getDhabaSignTexture(lm.label);
-          return (
-            <group key={lm.id} position={[f.position.x, f.position.y, f.position.z]} rotation={[0, f.heading, 0]}>
-              <mesh position={[-half - 9.5, 2.3, 0]} castShadow>
-                <boxGeometry args={[10, 4.6, 16]} />
-                <meshStandardMaterial color="#fef3c7" roughness={0.85} />
-              </mesh>
-              {/* Terracotta shed roof */}
-              <mesh position={[-half - 9.5, 4.9, 0]} castShadow>
-                <boxGeometry args={[12.5, 0.65, 18]} />
-                <meshStandardMaterial color="#b45309" roughness={0.8} />
-              </mesh>
-              {/* Roadside signboard with sturdy steel support posts */}
-              <mesh position={[-half - 2.6, 3.8, 0]} rotation={[0, Math.PI / 2, 0]}>
-                <planeGeometry args={[9.0, 2.8]} />
-                <meshStandardMaterial map={dhabaTex} emissive="#7c2d12" emissiveIntensity={nightMode ? 0.45 : 0.1} />
-              </mesh>
-              {[-3.4, 3.4].map((pz) => (
-                <mesh key={`dp_${pz}`} position={[-half - 2.75, 1.9, pz]} castShadow>
-                  <cylinderGeometry args={[0.14, 0.16, 3.8, 6]} />
-                  <meshStandardMaterial color="#475569" roughness={0.6} metalness={0.5} />
-                </mesh>
-              ))}
-              {/* Warm glowing fairy bulbs */}
-              {[-6, -3, 0, 3, 6].map((bz) => (
-                <mesh key={bz} position={[-half - 3.6, 4.5, bz]}>
-                  <sphereGeometry args={[0.18, 6, 6]} />
-                  <meshStandardMaterial color="#fef08a" emissive="#facc15" emissiveIntensity={nightMode ? 3 : 0.8} />
-                </mesh>
-              ))}
-            </group>
-          );
+        if (lm.type === 'fuel' || lm.type === 'dhaba') {
+          return null; // Rendered by upgraded <HighwayStops />
         }
 
         if (lm.type === 'speed_cam') {
@@ -858,20 +844,25 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
               {Array.from({ length: archCount }).map((_, idx) => {
                 const subS = s - len * 0.5 + idx * 14;
                 const sf = spline.getFrameAtS(subS);
+                const pitch = Math.asin(Math.max(-0.45, Math.min(0.45, sf.slope)));
                 return (
-                  <group key={idx} position={[sf.position.x, sf.position.y, sf.position.z]} rotation={[0, sf.heading, 0]}>
+                  <group
+                    key={idx}
+                    position={[sf.position.x, sf.position.y, sf.position.z]}
+                    rotation={[pitch, sf.heading, 0, 'YXZ']}
+                  >
                     {/* Left & right tunnel walls */}
                     <mesh position={[-half - 0.8, 4.2, 0]}>
-                      <boxGeometry args={[1.6, 8.6, 14.5]} />
+                      <boxGeometry args={[1.6, 8.6, 14.8]} />
                       <meshStandardMaterial color="#334155" roughness={0.95} />
                     </mesh>
                     <mesh position={[half + 0.8, 4.2, 0]}>
-                      <boxGeometry args={[1.6, 8.6, 14.5]} />
+                      <boxGeometry args={[1.6, 8.6, 14.8]} />
                       <meshStandardMaterial color="#334155" roughness={0.95} />
                     </mesh>
                     {/* Ceiling slab */}
                     <mesh position={[0, 8.3, 0]}>
-                      <boxGeometry args={[half * 2 + 3.2, 1.4, 14.5]} />
+                      <boxGeometry args={[half * 2 + 3.2, 1.4, 14.8]} />
                       <meshStandardMaterial color="#1e293b" roughness={0.92} />
                     </mesh>
                     {/* Warm sodium tunnel light strip */}
@@ -894,14 +885,19 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
               {Array.from({ length: pillars }).map((_, idx) => {
                 const subS = s - len * 0.5 + idx * 24;
                 const sf = spline.getFrameAtS(subS);
+                const pitch = Math.asin(Math.max(-0.45, Math.min(0.45, sf.slope)));
                 return (
-                  <group key={idx} position={[sf.position.x, sf.position.y, sf.position.z]} rotation={[0, sf.heading, 0]}>
+                  <group
+                    key={idx}
+                    position={[sf.position.x, sf.position.y, sf.position.z]}
+                    rotation={[pitch, sf.heading, 0, 'YXZ']}
+                  >
                     <mesh position={[-half - 0.4, 1.1, 0]}>
-                      <boxGeometry args={[0.6, 2.2, 23]} />
+                      <boxGeometry args={[0.6, 2.2, 23.4]} />
                       <meshStandardMaterial color="#94a3b8" roughness={0.75} />
                     </mesh>
                     <mesh position={[half + 0.4, 1.1, 0]}>
-                      <boxGeometry args={[0.6, 2.2, 23]} />
+                      <boxGeometry args={[0.6, 2.2, 23.4]} />
                       <meshStandardMaterial color="#94a3b8" roughness={0.75} />
                     </mesh>
                   </group>
@@ -913,6 +909,22 @@ export const RoadWorld: React.FC<RoadWorldProps> = ({
 
         return null;
       })}
+
+      {/* Upgraded Realistic Petrol Pumps & Dhabas */}
+      <HighwayStops spline={spline} nightMode={nightMode} />
+
+      {/* Biome-Matched Indian Villages, Cities, Waterfalls, Billboards & Himalayan Landmarks */}
+      <BiomeBuildings spline={spline} nightMode={nightMode} />
+
+      {/* Konkan Coastal Arabian Sea, Tetrapods, Coconut Palms, Lighthouse, Boats & Sea Bridge */}
+      {route.coastalMode && (
+        <KonkanOcean
+          spline={spline}
+          timeOfDay={timeOfDay}
+          weather={weather}
+          quality={quality}
+        />
+      )}
     </group>
   );
 };

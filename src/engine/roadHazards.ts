@@ -54,7 +54,7 @@ export function createRoadHazards(spline: RoadSpline, seed: number): RoadHazard[
     if (s < 95 || s > spline.totalLength - 115) return true;
     for (const lm of route.landmarks) {
       const lmS = lm.ratio * spline.totalLength;
-      if (lm.type === 'tunnel') {
+      if (lm.type === 'tunnel' || lm.type === 'sea_bridge') {
         if (Math.abs(s - lmS) < (lm.lengthM ?? 150) * 0.5 + 24) return true;
       } else if (lm.type === 'fuel') {
         if (Math.abs(s - lmS) < (lm.lengthM ?? 60) * 0.5 + 18) return true;
@@ -196,7 +196,7 @@ export function createRoadHazards(spline: RoadSpline, seed: number): RoadHazard[
     while (tries < 6) {
       const blocked = route.landmarks.some((lm) => {
         const lmS = lm.ratio * spline.totalLength;
-        const pad = lm.type === 'tunnel' ? (lm.lengthM ?? 150) * 0.5 + 85 : 95;
+        const pad = lm.type === 'tunnel' || lm.type === 'sea_bridge' ? (lm.lengthM ?? 150) * 0.5 + 85 : 95;
         return Math.abs(rwS - lmS) < pad;
       });
       if (!blocked && !hasCloseType('roadwork', rwS, 220)) break;
@@ -282,6 +282,8 @@ export function createRoadHazards(spline: RoadSpline, seed: number): RoadHazard[
       ? 19
       : route.id === 'delhi_jaipur'
       ? 15
+      : route.id === 'konkan_coastal'
+      ? 13
       : 12;
 
   let attempts = 0;
@@ -292,6 +294,7 @@ export function createRoadHazards(spline: RoadSpline, seed: number): RoadHazard[
     if (isInsideExclusion(s, 32)) continue;
     if (hasCloseType('pothole', s, 44)) continue;
     if (hasCloseType('speed_breaker', s, 18)) continue;
+    if (hasCloseType('rumble_strip', s, 10)) continue;
 
     // Avoid spawning directly behind/on top of a roadwork barricade
     const onBarricade = hazards.some((h) => h.type === 'roadwork' && Math.abs(h.s - s) < 28);

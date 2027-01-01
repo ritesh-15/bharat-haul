@@ -26,6 +26,9 @@ export interface RulesState {
   elapsedSec: number;
   guardrailHitCooldown: number;
   nearFuelPump: boolean;
+  nearDhaba: boolean;
+  activeDhabaId: string | null;
+  chaiUsedIds: Set<string>;
   nearToll: boolean;
   tollFeePending: boolean;
   nearParkingBay: boolean;
@@ -62,6 +65,9 @@ export function createInitialRulesState(spline: RoadSpline): RulesState {
     elapsedSec: 0,
     guardrailHitCooldown: 0,
     nearFuelPump: false,
+    nearDhaba: false,
+    activeDhabaId: null,
+    chaiUsedIds: new Set(),
     nearToll: false,
     tollFeePending: false,
     nearParkingBay: false,
@@ -293,12 +299,10 @@ export function stepRulesEngine(
     rules.truckIntegrity = Math.max(0, rules.truckIntegrity - (6 + severity * 14));
     rules.cargoHealth = Math.max(0, rules.cargoHealth - (5 + severity * 12) * fragilityFactor);
     rules.finesTotal += fineAmt;
-    const ev = makeEvent(
-      `Collision with ${collision.type.toUpperCase()} — Damage & Penalty`,
-      'INCIDENT • CARGO IMPACT',
-      fineAmt,
-      'fine'
-    );
+    const ev =
+      collision.type === 'cow'
+        ? makeEvent('Stray Cow Impact — Honk [H] & Watch Shoulder!', 'INCIDENT • CATTLE IMPACT', fineAmt, 'fine')
+        : makeEvent(`Collision with ${collision.type.toUpperCase()} — Damage & Penalty`, 'INCIDENT • CARGO IMPACT', fineAmt, 'fine');
     rules.challans.push(ev);
     cb.onCollision(Math.max(0.45, severity));
     cb.onChallan(ev);
@@ -350,14 +354,22 @@ export function stepRulesEngine(
     }
   }
 
-  // 7. Fuel Pump Rest Bay proximity
+  // 7. Fuel Pump & Dhaba Cutting Chai Rest Bay proximity
   rules.nearFuelPump = false;
+  rules.nearDhaba = false;
+  rules.activeDhabaId = null;
   for (const lm of spline.route.landmarks) {
-    if (lm.type !== 'fuel') continue;
     const lmS = lm.ratio * spline.totalLength;
-    const halfLen = (lm.lengthM ?? 60) * 0.55;
-    if (Math.abs(vehicle.s - lmS) < halfLen && vehicle.lateralOffset < -1.5) {
-      rules.nearFuelPump = true;
+    if (lm.type === 'fuel') {
+      const halfLen = (lm.lengthM ?? 60) * 0.55;
+      if (Math.abs(vehicle.s - lmS) < halfLen && vehicle.lateralOffset < -1.5) {
+        rules.nearFuelPump = true;
+      }
+    } else if (lm.type === 'dhaba') {
+      if (Math.abs(vehicle.s - lmS) < 32 && vehicle.lateralOffset < -1.5 && !rules.chaiUsedIds.has(lm.id)) {
+        rules.nearDhaba = true;
+        rules.activeDhabaId = lm.id;
+      }
     }
   }
 
