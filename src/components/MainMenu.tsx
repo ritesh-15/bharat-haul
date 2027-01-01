@@ -278,7 +278,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onOpenSettings }) => {
                     {locked && <Lock className="w-4 h-4 text-slate-400" />}
                     {r.name}
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">{r.description}</p>
+                  <p className="text-[11px] text-slate-400 mt-1 leading-snug">{r.description}</p>
                   <div className="mt-2.5 flex items-center justify-between text-[10px] font-mono text-slate-300">
                     <span>{r.lanesPerSide * 2}-lane • {r.estimatedMinutes}</span>
                     {locked ? (

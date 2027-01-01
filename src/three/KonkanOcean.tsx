@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { getLighthouseTexture } from '../textures/canvasTextures';
 import type { RoadSpline } from '../engine/spline';
 import type { GraphicsQuality, TimeOfDay, WeatherType } from '../types/game';
+import { getSkirtY } from './BiomeBuildings';
 
 interface KonkanOceanProps {
   spline: RoadSpline;
@@ -69,15 +70,15 @@ const OCEAN_FRAG = /* glsl */ `
     vec3 V = normalize(cameraPosition - vWorldPos);
     vec3 L = normalize(uSunDir);
 
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+    float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.2);
     vec3 col = mix(uDeepColor, uShallowColor, clamp(vShore * 0.85 + 0.12 + vWaveH * 0.18, 0.0, 1.0));
 
     // Sky reflection sheen
     col = mix(col, uFogColor * 0.92 + uShallowColor * 0.25, fresnel * 0.45);
 
-    // Golden sunset / daylight sun glitter specular
+    // Golden sunset / daylight sun glitter specular (GLSL ES 1.00 safe pow clamp)
     vec3 R = reflect(-L, N);
-    float spec = pow(max(dot(R, V), 0.0), 42.0) * uSunSpecScale;
+    float spec = pow(max(dot(R, V), 0.0001), 88.0) * uSunSpecScale;
     col += uSunColor * spec;
 
     // Animated white shoreline surf foam lapping against Konkan breakwaters
@@ -282,12 +283,11 @@ export const KonkanOcean: React.FC<KonkanOceanProps> = ({ spline, timeOfDay, wea
       for (const side of [-1, 1] as const) {
         if (side === -1 && rand() > 0.68) continue;
         const dist = side === -1 ? 6.5 + rand() * 5.5 : 6.0 + rand() * 18;
-        const t = Math.min(1, dist / 108);
-        const baseY = side === -1 ? -0.08 + t * (-24 - -0.08) : -0.08 + t * (18 - -0.08);
+        const baseY = getSkirtY(spline.route, side, dist);
         const lat = side * (half + dist);
         list.push({
           x: f.position.x + f.right.x * lat,
-          y: f.position.y + baseY - 0.5,
+          y: f.position.y + baseY - 0.15,
           z: f.position.z + f.right.z * lat,
           leanX: (rand() - 0.5) * 0.14,
           leanZ: side === -1 ? 0.24 + rand() * 0.14 : (rand() - 0.5) * 0.16,
@@ -346,6 +346,11 @@ export const KonkanOcean: React.FC<KonkanOceanProps> = ({ spline, timeOfDay, wea
       return { s: center + off, frame: pf };
     });
 
+    const abutments = [-len * 0.5 - 4, len * 0.5 + 4].map((off) => {
+      const af = spline.getFrameAtS(center + off);
+      return { x: af.position.x, z: af.position.z, topY: af.position.y - 0.1, rot: af.heading };
+    });
+
     const parapetSegs: Array<{ x: number; y: number; z: number; rot: number; pitch: number }> = [];
     for (let off = -len * 0.5; off <= len * 0.5; off += 18) {
       const pf = spline.getFrameAtS(center + off);
@@ -380,7 +385,7 @@ export const KonkanOcean: React.FC<KonkanOceanProps> = ({ spline, timeOfDay, wea
     cableGeo.setAttribute('position', new THREE.Float32BufferAttribute(cablePositions, 3));
     const cableMat = new THREE.LineBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.78 });
 
-    return { center, fMid, piers, pylons, parapetSegs, cableGeo, cableMat };
+    return { center, fMid, piers, pylons, abutments, parapetSegs, cableGeo, cableMat };
   }, [bridgeLm, spline, half]);
 
   // Disposable geometries/materials cleanup
@@ -603,38 +608,64 @@ export const KonkanOcean: React.FC<KonkanOceanProps> = ({ spline, timeOfDay, wea
             </group>
           ))}
 
-          {/* Twin white A-frame cable-stayed pylons straddling highway */}
-          {bridgeData.pylons.map((py, i) => (
-            <group
-              key={`pyl_${i}`}
-              position={[py.frame.position.x, py.frame.position.y, py.frame.position.z]}
-              rotation={[0, py.frame.heading, 0]}
-            >
-              {/* Left & right sloped A-frame legs clearing highway cleanly */}
-              <mesh position={[-(half + 1.8) * 0.55, 22, 0]} rotation={[0, 0, -0.26]} castShadow>
-                <boxGeometry args={[2.2, 48, 3.2]} />
-                <meshStandardMaterial color="#f1f5f9" roughness={0.48} />
-              </mesh>
-              <mesh position={[(half + 1.8) * 0.55, 22, 0]} rotation={[0, 0, 0.26]} castShadow>
-                <boxGeometry args={[2.2, 48, 3.2]} />
-                <meshStandardMaterial color="#f1f5f9" roughness={0.48} />
-              </mesh>
-              {/* Upper cross-beam */}
-              <mesh position={[0, 29, 0]}>
-                <boxGeometry args={[9.4, 2.2, 2.8]} />
-                <meshStandardMaterial color="#f1f5f9" roughness={0.5} />
-              </mesh>
-              {/* Spire finial + red aviation warning beacon */}
-              <mesh position={[0, 44.5, 0]}>
-                <boxGeometry args={[3.4, 6.2, 3.0]} />
-                <meshStandardMaterial color="#f8fafc" roughness={0.4} />
-              </mesh>
-              <mesh position={[0, 48.2, 0]}>
-                <sphereGeometry args={[0.72, 8, 8]} />
-                <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={3.2} />
-              </mesh>
-            </group>
-          ))}
+          {/* Concrete bridge end abutment blocks tying deck cleanly into coastal cliffs */}
+          {bridgeData.abutments.map((ab, i) => {
+            const h = ab.topY + 13;
+            return (
+              <group key={`ab_${i}`} position={[ab.x, (-13 + ab.topY) * 0.5, ab.z]} rotation={[0, ab.rot, 0]}>
+                <mesh>
+                  <boxGeometry args={[half * 2 + 5.6, h, 9.0]} />
+                  <meshStandardMaterial color="#64748b" roughness={0.92} />
+                </mesh>
+              </group>
+            );
+          })}
+
+          {/* Twin white A-frame cable-stayed pylons straddling highway cleanly (inner edge > half!) */}
+          {bridgeData.pylons.map((py, i) => {
+            const pylonBaseTop = py.frame.position.y - 0.05;
+            const pierH = pylonBaseTop + 13;
+            return (
+              <group
+                key={`pyl_${i}`}
+                position={[py.frame.position.x, py.frame.position.y, py.frame.position.z]}
+                rotation={[0, py.frame.heading, 0]}
+              >
+                {/* Dedicated twin concrete sea piers directly under each pylon leg (y = -13m..deck!) */}
+                <mesh position={[-(half + 2.2), (-13 - 0.05) * 0.5, 0]}>
+                  <boxGeometry args={[3.4, pierH, 4.8]} />
+                  <meshStandardMaterial color="#94a3b8" roughness={0.86} />
+                </mesh>
+                <mesh position={[half + 2.2, (-13 - 0.05) * 0.5, 0]}>
+                  <boxGeometry args={[3.4, pierH, 4.8]} />
+                  <meshStandardMaterial color="#94a3b8" roughness={0.86} />
+                </mesh>
+                {/* Left & right sloped A-frame legs (innerX >= 11.31m > half 11.0m at y=3.85m & deck!) */}
+                <mesh position={[-(half + 3.2) * 0.58, 22, 0]} rotation={[0, 0, -0.23]} castShadow>
+                  <boxGeometry args={[2.2, 48, 3.2]} />
+                  <meshStandardMaterial color="#f1f5f9" roughness={0.48} />
+                </mesh>
+                <mesh position={[(half + 3.2) * 0.58, 22, 0]} rotation={[0, 0, 0.23]} castShadow>
+                  <boxGeometry args={[2.2, 48, 3.2]} />
+                  <meshStandardMaterial color="#f1f5f9" roughness={0.48} />
+                </mesh>
+                {/* Upper cross-beam */}
+                <mesh position={[0, 29, 0]}>
+                  <boxGeometry args={[10.8, 2.2, 2.8]} />
+                  <meshStandardMaterial color="#f1f5f9" roughness={0.5} />
+                </mesh>
+                {/* Spire finial + red aviation warning beacon */}
+                <mesh position={[0, 44.5, 0]}>
+                  <boxGeometry args={[3.4, 6.2, 3.0]} />
+                  <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+                </mesh>
+                <mesh position={[0, 48.2, 0]}>
+                  <sphereGeometry args={[0.72, 8, 8]} />
+                  <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={3.2} />
+                </mesh>
+              </group>
+            );
+          })}
 
           {/* Fanning diagonal steel stay cables */}
           <lineSegments geometry={bridgeData.cableGeo} material={bridgeData.cableMat} />

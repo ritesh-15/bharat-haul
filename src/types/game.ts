@@ -163,6 +163,7 @@ export interface MiniMapState {
   progressS: number;
   totalLength: number;
   traffic: Array<{ x: number; z: number; heading: number; oncoming: boolean; type: TrafficVehicleType }>;
+  hazards?: Array<{ x: number; z: number; type: string }>;
 }
 
 export interface HudTelemetry {
@@ -181,6 +182,7 @@ export interface HudTelemetry {
   speedLimitKmh: number;
   wrongSideWarning: boolean;
   nearFuelPump: boolean;
+  nearDhaba: boolean;
   nearToll: boolean;
   tollFeePending: boolean;
   nearParkingBay: boolean;
@@ -238,6 +240,7 @@ export interface GameSettings {
   muted: boolean;
   transmission: TransmissionMode;
   showMobileControls: 'auto' | 'on' | 'off';
+  hornStyle?: 'dual_trumpet' | 'musical_indian';
 }
 
 export interface DriverProgress {

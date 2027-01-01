@@ -26,6 +26,8 @@ class BharatAudioEngine {
   private rainGain: GainNode | null = null;
   private hornNodes: Array<OscillatorNode> = [];
   private hornGain: GainNode | null = null;
+  private hornMelodyTimer: number | null = null;
+  private hornStepIdx = 0;
   private noiseBuffer: AudioBuffer | null = null;
   private initialized = false;
   private volume = 0.72;
@@ -156,47 +158,86 @@ class BharatAudioEngine {
     this.rainGain.gain.setTargetAtTime(rainIntensity * 0.045, now, 0.25);
   }
 
-  public setHorn(on: boolean): void {
+  public setHorn(on: boolean, style: 'dual_trumpet' | 'musical_indian' = 'dual_trumpet'): void {
     if (!this.initialized || !this.ctx || !this.hornGain) return;
     const now = this.ctx.currentTime;
-    if (on && this.hornNodes.length === 0) {
-      // Classic Indian dual-trumpet harmonic air horn chord (bright brassy reed)
-      const freqs = [349.2, 440.0, 523.25];
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 1850;
-      filter.Q.value = 2.5;
-      filter.connect(this.hornGain);
+    if (on && this.hornNodes.length === 0 && this.hornMelodyTimer === null) {
+      if (style === 'musical_indian') {
+        // Iconic looping Indian musical compressed-air horn melody
+        const melody = [392.0, 493.88, 587.33, 493.88, 659.25];
+        this.hornStepIdx = 0;
+        const playStep = () => {
+          if (!this.ctx || !this.hornGain) return;
+          const t = this.ctx.currentTime;
+          const freq = melody[this.hornStepIdx % melody.length];
+          this.hornStepIdx++;
 
-      this.hornNodes = freqs.map((f, idx) => {
-        const osc = this.ctx!.createOscillator();
-        osc.type = 'sawtooth';
-        osc.frequency.value = f + (idx === 2 ? 2.5 : 0);
-        // Subtle pitch bend sweep like compressed air filling horn
-        osc.frequency.setValueAtTime(f * 0.96, now);
-        osc.frequency.linearRampToValueAtTime(f, now + 0.08);
-        osc.connect(filter);
-        osc.start();
-        return osc;
-      });
-      this.hornGain.gain.cancelScheduledValues(now);
-      this.hornGain.gain.setValueAtTime(0.001, now);
-      this.hornGain.gain.linearRampToValueAtTime(0.14, now + 0.045);
-    } else if (!on && this.hornNodes.length > 0) {
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 2100;
+          filter.Q.value = 2.2;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.13, t + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.132);
+          filter.connect(g);
+          g.connect(this.hornGain);
+
+          const osc = this.ctx.createOscillator();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, t);
+          osc.connect(filter);
+          osc.start(t);
+          osc.stop(t + 0.14);
+        };
+        this.hornGain.gain.cancelScheduledValues(now);
+        this.hornGain.gain.setValueAtTime(1.0, now);
+        playStep();
+        this.hornMelodyTimer = window.setInterval(playStep, 140);
+      } else {
+        // Classic Indian dual-trumpet harmonic air horn chord (bright brassy reed)
+        const freqs = [349.2, 440.0, 523.25];
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 1850;
+        filter.Q.value = 2.5;
+        filter.connect(this.hornGain);
+
+        this.hornNodes = freqs.map((f, idx) => {
+          const osc = this.ctx!.createOscillator();
+          osc.type = 'sawtooth';
+          osc.frequency.value = f + (idx === 2 ? 2.5 : 0);
+          osc.frequency.setValueAtTime(f * 0.96, now);
+          osc.frequency.linearRampToValueAtTime(f, now + 0.08);
+          osc.connect(filter);
+          osc.start();
+          return osc;
+        });
+        this.hornGain.gain.cancelScheduledValues(now);
+        this.hornGain.gain.setValueAtTime(0.001, now);
+        this.hornGain.gain.linearRampToValueAtTime(0.14, now + 0.045);
+      }
+    } else if (!on && (this.hornNodes.length > 0 || this.hornMelodyTimer !== null)) {
+      if (this.hornMelodyTimer !== null) {
+        window.clearInterval(this.hornMelodyTimer);
+        this.hornMelodyTimer = null;
+      }
       this.hornGain.gain.cancelScheduledValues(now);
       this.hornGain.gain.setTargetAtTime(0.0001, now, 0.035);
       const old = this.hornNodes;
       this.hornNodes = [];
-      window.setTimeout(() => {
-        old.forEach((o) => {
-          try {
-            o.stop();
-            o.disconnect();
-          } catch {
-            // already stopped
-          }
-        });
-      }, 150);
+      if (old.length > 0) {
+        window.setTimeout(() => {
+          old.forEach((o) => {
+            try {
+              o.stop();
+              o.disconnect();
+            } catch {
+              // already stopped
+            }
+          });
+        }, 150);
+      }
     }
   }
 
@@ -349,6 +390,29 @@ class BharatAudioEngine {
     nGain.connect(this.masterGain);
     noise.start(now);
     noise.stop(now + 0.12);
+
+    // Metallic cargo chain rattle on deeper potholes / harsh breakers
+    if (clamped > 0.35) {
+      const clinkFreqs = [1600, 2300];
+      clinkFreqs.forEach((cf, idx) => {
+        const t = now + idx * 0.032;
+        const cSrc = this.ctx!.createBufferSource();
+        cSrc.buffer = this.noiseBuffer!;
+        const cFilter = this.ctx!.createBiquadFilter();
+        cFilter.type = 'bandpass';
+        cFilter.frequency.value = cf;
+        cFilter.Q.value = 6.0;
+        const cGain = this.ctx!.createGain();
+        cGain.gain.setValueAtTime(0.001, t);
+        cGain.gain.linearRampToValueAtTime(vol * 0.42, t + 0.006);
+        cGain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+        cSrc.connect(cFilter);
+        cFilter.connect(cGain);
+        cGain.connect(this.masterGain!);
+        cSrc.start(t);
+        cSrc.stop(t + 0.055);
+      });
+    }
   }
 
   public playRivalHorn(type: TrafficVehicleType): void {

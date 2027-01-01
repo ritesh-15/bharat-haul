@@ -260,6 +260,8 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
         }
       } else if (code === 'KeyR' || lk === 'r') {
         liveInputState.requestRefuel = true;
+      } else if (code === 'KeyT' || lk === 't') {
+        liveInputState.requestChai = true;
       }
     };
 
@@ -424,6 +426,39 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
       }
     }
 
+    // Dhaba Cutting Chai & Paratha rest-stop action (+35 XP & +6% rope-fix cargoHealth for ₹120)
+    if (liveInputState.requestChai) {
+      liveInputState.requestChai = false;
+      if (rules.nearDhaba && rules.activeDhabaId && !rules.chaiUsedIds.has(rules.activeDhabaId)) {
+        const chaiCost = 120;
+        if (store.progress.cash >= chaiCost) {
+          rules.chaiUsedIds.add(rules.activeDhabaId);
+          rules.nearDhaba = false;
+          rules.safeXpEarned += 35;
+          rules.cargoHealth = Math.min(100, rules.cargoHealth + 6);
+          store.deductCashInstant(chaiCost);
+          audioEngine.playCoinChime();
+          store.pushAlert({
+            id: `chai_${Date.now()}`,
+            reason: 'Cutting Chai & Paratha! +35 XP & +6% Rope Fix',
+            code: 'DHABA REST STOP • −₹120',
+            amount: chaiCost,
+            timestamp: Date.now(),
+            severity: 'bonus',
+          });
+        } else {
+          store.pushAlert({
+            id: `nochai_${Date.now()}`,
+            reason: 'Need ₹120 cash for Cutting Chai & Paratha',
+            code: 'DHABA REST STOP',
+            amount: 0,
+            timestamp: Date.now(),
+            severity: 'warning',
+          });
+        }
+      }
+    }
+
     if (isDriving && !completedRef.current) {
       const k = keysRef.current;
       const m = liveInputState.mobile;
@@ -438,7 +473,7 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
 
       if (horn !== hornActiveRef.current) {
         hornActiveRef.current = horn;
-        audioEngine.setHorn(horn);
+        audioEngine.setHorn(horn, store.settings.hornStyle ?? 'dual_trumpet');
       }
 
       accumulatorRef.current += dtFrame;
@@ -838,6 +873,7 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
         speedLimitKmh: speedZone.limitKmh,
         wrongSideWarning: rules.wrongSideWarning,
         nearFuelPump: rules.nearFuelPump,
+        nearDhaba: rules.nearDhaba,
         nearToll: rules.nearToll,
         tollFeePending: rules.tollFeePending,
         nearParkingBay: rules.nearParkingBay,
@@ -874,6 +910,9 @@ const SimulationScene: React.FC<SimSceneProps> = ({ tripSeed }) => {
             oncoming: te.direction === -1,
             type: te.type,
           })),
+          hazards: hazardsRef.current
+            .filter((h) => h.type === 'pothole' || (h.type === 'roadwork' && h.blockedLaneIdx !== undefined))
+            .map((h) => ({ x: h.x, z: h.z, type: h.type })),
         },
       });
     }

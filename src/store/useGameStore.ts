@@ -67,6 +67,7 @@ export const INITIAL_TELEMETRY: HudTelemetry = {
   speedLimitKmh: 35,
   wrongSideWarning: false,
   nearFuelPump: false,
+  nearDhaba: false,
   nearToll: false,
   tollFeePending: false,
   nearParkingBay: false,
@@ -119,6 +120,7 @@ export const liveInputState: {
   requestToggleWipers: boolean;
   requestIndicator: -1 | 0 | 1 | 'toggleLeft' | 'toggleRight' | null;
   requestRefuel: boolean;
+  requestChai: boolean;
   requestHornPulse: boolean;
   triggerRestart: boolean;
   onCameraCycle?: () => void;
@@ -138,6 +140,7 @@ export const liveInputState: {
   requestToggleWipers: false,
   requestIndicator: null,
   requestRefuel: false,
+  requestChai: false,
   requestHornPulse: false,
   triggerRestart: false,
 };
@@ -210,6 +213,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   muted: false,
   transmission: 'auto',
   showMobileControls: 'auto',
+  hornStyle: 'dual_trumpet',
 };
 
 export const useGameStore = create<GameStoreState>()(

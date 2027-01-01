@@ -138,7 +138,7 @@ export const CabinInterior: React.FC<CabinInteriorProps> = ({
 
   const garlandCount = 13;
   const garlandSpan = isMini ? 1.24 : 1.72;
-  const gaugeY = 0.24;
+  const gaugeY = 0.272;
   const gaugeZ = 0.105;
   const gaugeSep = isMini ? 0.115 : 0.138;
   const gaugeR = isMini ? 0.072 : 0.084;
@@ -325,7 +325,7 @@ export const CabinInterior: React.FC<CabinInteriorProps> = ({
       </mesh>
 
       {/* Recessed instrument gauge binnacle (pushed cleanly behind dial faces so needles stay crisp!) */}
-      <mesh position={[dim.wheelX, 0.235, 0.032]} rotation={[-0.24, 0, 0]} material={res.darkTrimMat}>
+      <mesh position={[dim.wheelX, 0.267, 0.032]} rotation={[-0.24, 0, 0]} material={res.darkTrimMat}>
         <boxGeometry args={[gaugeSep * 2 + 0.21, 0.175, 0.055]} />
       </mesh>
 
@@ -419,7 +419,7 @@ export const CabinInterior: React.FC<CabinInteriorProps> = ({
       </group>
 
       {/* Steering Column Shroud, Turn-Indicator Stalk & 3-Spoke Steering Wheel */}
-      <group position={[dim.wheelX, 0.15, 0.2]} rotation={[0.42, 0, 0]}>
+      <group position={[dim.wheelX, 0.128, 0.2]} rotation={[0.42, 0, 0]}>
         {/* Column shaft */}
         <mesh position={[0, 0, -0.1]} rotation={[Math.PI / 2, 0, 0]} material={res.darkTrimMat}>
           <cylinderGeometry args={[0.045, 0.055, 0.24, 10]} />

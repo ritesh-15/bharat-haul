@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import {
   Camera,
   CloudRain,
+  Coffee,
   Fuel,
   Lightbulb,
   Megaphone,
@@ -59,6 +60,24 @@ const MiniMapCanvas: React.FC = () => {
     ctx.arc(cx, cy, 46, 0, Math.PI * 2);
     ctx.stroke();
 
+    // Coastal Arabian Sea translucent deep-teal band along left side of spline
+    if (spline.route.coastalMode) {
+      ctx.strokeStyle = 'rgba(14, 116, 144, 0.42)';
+      ctx.lineWidth = 42;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < spline.frames.length; i += 12) {
+        const f = spline.frames[i];
+        const wx = f.position.x + f.right.x * -110;
+        const wz = f.position.z + f.right.z * -110;
+        const [sx, sy] = toScreen(wx, wz);
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    }
+
     // Road spline path
     ctx.strokeStyle = '#64748b';
     ctx.lineWidth = 7;
@@ -77,7 +96,37 @@ const MiniMapCanvas: React.FC = () => {
     ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Landmarks (Toll, Fuel, Signal)
+    // Highlight sea_bridge deck span in crisp cyan
+    for (const lm of spline.route.landmarks) {
+      if (lm.type !== 'sea_bridge') continue;
+      const bCenter = lm.ratio * spline.totalLength;
+      const bHalf = (lm.lengthM ?? 480) * 0.5;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      const segs = 12;
+      for (let k = 0; k <= segs; k++) {
+        const sf = spline.getFrameAtS(bCenter - bHalf + (k / segs) * (bHalf * 2));
+        const [bx, by] = toScreen(sf.position.x, sf.position.z);
+        if (k === 0) ctx.moveTo(bx, by);
+        else ctx.lineTo(bx, by);
+      }
+      ctx.stroke();
+    }
+
+    // Hazard dots (potholes = orange, active roadwork barricades = bright red)
+    if (miniMap.hazards) {
+      for (const hz of miniMap.hazards) {
+        const [hx, hy] = toScreen(hz.x, hz.z);
+        if (hx < 0 || hx > w || hy < 0 || hy > h) continue;
+        ctx.fillStyle = hz.type === 'roadwork' ? '#ef4444' : '#fb923c';
+        ctx.beginPath();
+        ctx.arc(hx, hy, hz.type === 'roadwork' ? 2.5 : 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Landmarks (Toll, Fuel, Signal, Dhaba)
     for (const lm of spline.route.landmarks) {
       const f = spline.getFrameAtS(lm.ratio * spline.totalLength);
       const [lx, ly] = toScreen(f.position.x, f.position.z);
@@ -89,6 +138,11 @@ const MiniMapCanvas: React.FC = () => {
         ctx.fillStyle = '#38bdf8';
         ctx.beginPath();
         ctx.arc(lx, ly, 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (lm.type === 'dhaba') {
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
         ctx.fill();
       } else if (lm.type === 'signal') {
         ctx.fillStyle = '#ef4444';
@@ -332,6 +386,20 @@ export const HUD: React.FC = () => {
             >
               <Fuel className="w-4 h-4" />
               Press [R] or Tap to Refuel Diesel ({fuelPct}%)
+            </button>
+          )}
+
+          {/* Dhaba Cutting Chai & Paratha Rest Stop Prompt */}
+          {hud.nearDhaba && (
+            <button
+              type="button"
+              onClick={() => {
+                liveInputState.requestChai = true;
+              }}
+              className="pointer-events-auto bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-lg transition-colors"
+            >
+              <Coffee className="w-4 h-4" />
+              Press [T] Cutting Chai &amp; Paratha — ₹120 (+35 XP &amp; +6% Rope Fix)
             </button>
           )}
 

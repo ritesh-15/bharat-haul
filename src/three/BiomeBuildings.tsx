@@ -431,28 +431,30 @@ export const BiomeBuildings: React.FC<BiomeBuildingsProps> = ({ spline, nightMod
       });
       if (blockedLm) continue;
 
-      const dh = normalizeAngle(frames[i + 8].heading - frames[i - 8].heading);
-      if (Math.abs(dh) > 0.14) {
-        // Outer shoulder convex blind-turn mirror
+      const dh = normalizeAngle(frames[Math.min(frames.length - 1, i + 10)].heading - frames[Math.max(0, i - 10)].heading);
+      if (Math.abs(dh) > 0.11) {
+        // Outer shoulder convex blind-turn mirror grounded via getSkirtY()
         if (i - lastMirrorIdx >= 26) {
           lastMirrorIdx = i;
           const outSide: -1 | 1 = dh > 0 ? 1 : -1;
+          const mirrorDist = 1.45;
           mirrors.push({
             key: `gm_${i}`,
-            x: f.position.x + f.right.x * outSide * (half + 1.45),
-            y: f.position.y,
-            z: f.position.z + f.right.z * outSide * (half + 1.45),
+            x: f.position.x + f.right.x * outSide * (half + mirrorDist),
+            y: f.position.y + getSkirtY(route, outSide, mirrorDist),
+            z: f.position.z + f.right.z * outSide * (half + mirrorDist),
             rot: f.heading,
           });
         }
-        // Yellow diamond FALLING ROCKS sign on steep right cliff cut
+        // Yellow diamond FALLING ROCKS sign on steep cliff cut grounded via getSkirtY()
         if (i - lastSignIdx >= 42) {
           lastSignIdx = i;
+          const signDist = 1.85;
           rockSigns.push({
             key: `gr_${i}`,
-            x: f.position.x + f.right.x * -(half + 1.85),
-            y: f.position.y,
-            z: f.position.z + f.right.z * -(half + 1.85),
+            x: f.position.x + f.right.x * -(half + signDist),
+            y: f.position.y + getSkirtY(route, -1, signDist),
+            z: f.position.z + f.right.z * -(half + signDist),
             rot: f.heading,
           });
         }
